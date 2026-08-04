@@ -31,6 +31,12 @@ type LocalPromotion = {
 };
 type HostPromotionNotification = { id: string; title: string; body: string };
 
+function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === 'object' && error && 'message' in error && typeof error.message === 'string') return error.message;
+  return fallback;
+}
+
 const samples = [
   'Give your dog room to run, sniff, and play in a private outdoor space. Reserve your visit today.',
   'A quiet private space is open nearby. Choose a time that works for you and your dog.',
@@ -188,7 +194,26 @@ export default function LocalPromotionsScreen() {
 
   const uploadPromotionImage = async (asset: ImagePicker.ImagePickerAsset) => {
     if (!session?.user.id) throw new Error('Please sign in again before uploading a photo.');
-    const upload = await prepareImageUpload(asset, { maxDimension: 1600, compress: 0.8 });
+    let upload: { arrayBuffer: ArrayBuffer; contentType: string; extension: string };
+    try {
+      upload = await prepareImageUpload(asset, { maxDimension: 1600, compress: 0.8 });
+    } catch {
+      // Some embedded mobile browsers cannot use the canvas-based manipulator.
+      // Preserve the ability to post a promotion when their original image fits
+      // the existing 5 MB Storage limit.
+      const response = await fetch(asset.uri);
+      if (!response.ok) throw new Error('ROVAH could not read that photo. Please choose it again.');
+      const arrayBuffer = await response.arrayBuffer();
+      if (arrayBuffer.byteLength > 5 * 1024 * 1024) {
+        throw new Error('This browser could not optimize that photo. Please choose a photo smaller than 5 MB or use your phone browser instead of Facebook.');
+      }
+      const contentType = supportedMimeTypes.includes(asset.mimeType ?? '') ? asset.mimeType! : 'image/jpeg';
+      upload = {
+        arrayBuffer,
+        contentType,
+        extension: contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg',
+      };
+    }
     const path = `${session.user.id}/promotion-${Date.now()}-${Math.random().toString(36).slice(2)}.${upload.extension}`;
     const { error } = await supabase.storage.from('promotion-images').upload(path, upload.arrayBuffer, { contentType: upload.contentType, upsert: false });
     if (error) throw error;
@@ -220,7 +245,7 @@ export default function LocalPromotionsScreen() {
       return promotion;
     } catch (error) {
       if (uploadedImagePath) await supabase.storage.from('promotion-images').remove([uploadedImagePath]);
-      const message = error instanceof Error ? error.message : 'We could not prepare this promotion. Please review the message and try again.';
+      const message = errorMessage(error, 'We could not prepare this promotion. Please review the message and try again.');
       setNotice({ tone: 'error', message });
       Alert.alert('Promotion not started', message);
     } finally { setIsSaving(false); }
@@ -243,7 +268,7 @@ export default function LocalPromotionsScreen() {
       await Linking.openURL(data.checkoutUrl);
       await load();
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Secure promotion checkout is not configured. Your draft remains private.';
+      const message = errorMessage(error, 'Secure promotion checkout is not configured. Your draft remains private.');
       setNotice({ tone: 'error', message });
       Alert.alert('Payment did not open', message);
     } finally { setIsStartingCheckout(null); }
