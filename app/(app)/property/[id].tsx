@@ -170,6 +170,25 @@ export default function PropertyDetailsScreen() {
     }
   }, [currentTime, startTime]);
 
+  // A host can adjust hours while a guest is already looking at this listing.
+  // Keep the booking calendar in sync without making the guest reopen the page.
+  const refreshBookingAvailability = useCallback(async () => {
+    if (!id) return;
+
+    const [availabilityResult, dateAvailabilityResult] = await Promise.all([
+      supabase.from('property_availability').select('day_of_week, start_time, end_time, starts_on, ends_on').eq('property_id', id).order('day_of_week'),
+      supabase.from('property_date_availability').select('*').eq('property_id', id).order('availability_date'),
+    ]);
+
+    if (availabilityResult.error || dateAvailabilityResult.error) {
+      console.warn('Unable to refresh booking availability:', availabilityResult.error?.message ?? dateAvailabilityResult.error?.message);
+      return;
+    }
+
+    setAvailability((availabilityResult.data ?? []) as PropertyAvailability[]);
+    setDateAvailability((dateAvailabilityResult.data ?? []) as PropertyDateAvailability[]);
+  }, [id]);
+
   const loadListing = useCallback(async () => {
     if (!id) {
       setErrorMessage('This property could not be found.');
@@ -264,6 +283,35 @@ export default function PropertyDetailsScreen() {
   }, [id, isMember, session?.user.id]);
 
   useEffect(() => { void loadListing(); }, [loadListing]);
+
+  useEffect(() => {
+    if (!id) return;
+
+    // Realtime applies host changes as soon as Supabase publishes them. The
+    // interval is deliberately retained as a reliable fallback for embedded
+    // browsers that suspend websocket connections in the background.
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        void refreshBookingAvailability();
+      }, 250);
+    };
+
+    const channel = supabase
+      .channel(`property-booking-availability:${id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'property_availability', filter: `property_id=eq.${id}` }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'property_date_availability', filter: `property_id=eq.${id}` }, scheduleRefresh)
+      .subscribe();
+
+    const fallbackRefresh = setInterval(() => void refreshBookingAvailability(), 15_000);
+    return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      clearInterval(fallbackRefresh);
+      void supabase.removeChannel(channel);
+    };
+  }, [id, refreshBookingAvailability]);
 
   useEffect(() => {
     if (!property?.id || !session?.user.id || !isMember) {
