@@ -197,11 +197,37 @@ export default function HostDashboardScreen() {
 
   useEffect(() => {
     setSelectedPropertyId((current) =>
-      current && dashboardData.properties.some((property) => property.id === current)
-        ? current
+      dashboardData.profile?.active_property_id && dashboardData.properties.some(
+        (property) => property.id === dashboardData.profile?.active_property_id
+      )
+        ? dashboardData.profile.active_property_id
+        : current && dashboardData.properties.some((property) => property.id === current)
+          ? current
         : dashboardData.properties[0]?.id ?? null
     );
-  }, [dashboardData.properties]);
+  }, [dashboardData.profile?.active_property_id, dashboardData.properties]);
+
+  const selectActiveProperty = async (propertyId: string) => {
+    if (propertyId === selectedPropertyId) return;
+
+    setSelectedPropertyId(propertyId);
+    if (!session?.user.id) return;
+
+    const { error } = await supabase
+      .from('host_profiles')
+      .update({ active_property_id: propertyId })
+      .eq('user_id', session.user.id);
+
+    if (error) {
+      setErrorMessage('We could not save your active site. Please try again.');
+      return;
+    }
+
+    setDashboardData((current) => ({
+      ...current,
+      profile: current.profile ? { ...current.profile, active_property_id: propertyId } : null,
+    }));
+  };
 
   const openReservations = async (property: Property) => {
     // Clear this site's current alert immediately so the dashboard does not
@@ -422,7 +448,7 @@ export default function HostDashboardScreen() {
                   <Pressable
                     accessibilityRole="button"
                     key={`site-${property.id}`}
-                    onPress={() => setSelectedPropertyId(property.id)}
+                    onPress={() => void selectActiveProperty(property.id)}
                     style={[styles.siteSwitchButton, selectedProperty?.id === property.id && styles.siteSwitchButtonSelected]}
                   >
                     <Text numberOfLines={1} style={[styles.siteSwitchText, selectedProperty?.id === property.id && styles.siteSwitchTextSelected]}>{property.name}</Text>

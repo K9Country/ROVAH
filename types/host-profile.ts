@@ -33,6 +33,7 @@ export type HostProfile = {
   identity_verification_status: IdentityVerificationStatus;
   identity_verified_at: string | null;
   payout_status?: 'not_connected' | 'pending' | 'active' | 'restricted';
+  active_property_id: string | null;
   profile_image_path: string | null;
   created_at: string;
   updated_at: string;
