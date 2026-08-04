@@ -890,7 +890,10 @@ export default function PropertyDetailsScreen() {
           <View style={styles.weekdayRow}>{['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => <Text key={`${day}-${index}`} style={styles.weekdayLabel}>{day}</Text>)}</View>
           <View style={styles.calendarGrid}>{calendarDates.map((date) => {
             const inCurrentMonth = date.getMonth() === calendarMonth.getMonth();
-            const available = inCurrentMonth && getStartSlotOptions(date).some((slot) => slot.isAvailable);
+            // Neighboring-month dates are faded only to show that they sit
+            // outside this month's grid. Their color must still reflect the
+            // host's real saved availability.
+            const available = getStartSlotOptions(date).some((slot) => slot.isAvailable);
             const selected = bookingDate && dateKey(date) === dateKey(bookingDate);
             return <Pressable key={dateKey(date)} disabled={!available} onPress={() => chooseDate(date)} style={[styles.calendarDay, available ? styles.calendarDayAvailable : styles.calendarDayUnavailable, selected && styles.calendarDaySelected, !inCurrentMonth && styles.calendarDayOutsideMonth]}><Text style={[styles.calendarDayText, !available && styles.calendarDayTextUnavailable, selected && styles.calendarDayTextSelected]}>{date.getDate()}</Text></Pressable>;
           })}</View>
