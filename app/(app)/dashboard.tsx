@@ -22,6 +22,7 @@ import { memberUi } from '../../constants/member-ui';
 import { HostPageGuide } from '../../components/host-page-guide';
 import { getUnreadConversationIds } from '../../lib/messaging';
 import { clearExplicitMemberSignOut, markExplicitMemberSignOut } from '../../lib/member-entry';
+import { prepareImageUpload } from '../../lib/image-upload';
 import { supabase } from '../../lib/supabase';
 import { getPendingSiteReviews } from '../../lib/site-reviews';
 import { useAuth } from '../../services/auth-context';
@@ -263,15 +264,12 @@ export default function DashboardScreen() {
       setIsUploadingMemories(true);
       await Promise.all(
         assets.map(async (asset, index) => {
-          const extension = (asset.mimeType?.split('/')[1] ?? 'jpg')
-            .replace('jpeg', 'jpg')
-            .replace(/[^a-z0-9]/gi, '');
-          const path = `${session.user.id}/${Date.now()}-${index}.${extension || 'jpg'}`;
-          const response = await fetch(asset.uri);
+          const upload = await prepareImageUpload(asset, { maxDimension: 1920, compress: 0.8 });
+          const path = `${session.user.id}/${Date.now()}-${index}.${upload.extension}`;
           const { error } = await supabase.storage
             .from('guest-memories')
-            .upload(path, await response.arrayBuffer(), {
-              contentType: asset.mimeType ?? 'image/jpeg',
+            .upload(path, upload.arrayBuffer, {
+              contentType: upload.contentType,
               upsert: false,
             });
           if (error) throw error;
@@ -351,7 +349,7 @@ export default function DashboardScreen() {
           <Image
             accessibilityLabel="ROVAH private places, lasting memories, freedom for dogs"
             resizeMode="contain"
-            source={require('../../assets/images/rovah-member-dashboard-hero.png')}
+            source={require('../../assets/images/rovah-member-dashboard-hero.jpg')}
             style={styles.k9HeaderImage}
           />
         </View>
@@ -401,7 +399,7 @@ export default function DashboardScreen() {
                   {action.title === 'Messages' ? (
                     <UnreadMessageIcon
                       hasUnread={hasUnreadMessages}
-                      imageSource={require('../../assets/images/member-messages-icon.png')}
+                      imageSource={require('../../assets/images/member-messages-icon.jpg')}
                       size="member"
                       style={styles.actionMessageIcon}
                     />
@@ -409,35 +407,35 @@ export default function DashboardScreen() {
                     <Image
                       accessibilityLabel="Followed Sites"
                       resizeMode="contain"
-                      source={require('../../assets/images/member-followed-sites-icon.png')}
+                      source={require('../../assets/images/member-followed-sites-icon.jpg')}
                       style={styles.followedSitesImage}
                     />
                   ) : action.title === 'Dog Profiles' ? (
                     <Image
                       accessibilityLabel="Dog Profiles"
                       resizeMode="contain"
-                      source={require('../../assets/images/member-dog-profiles-icon.png')}
+                      source={require('../../assets/images/member-dog-profiles-icon.jpg')}
                       style={styles.dogProfilesImage}
                     />
                   ) : action.title === 'Parent Profile' ? (
                     <Image
                       accessibilityLabel="Parent Profile"
                       resizeMode="contain"
-                      source={require('../../assets/images/member-parent-profile-icon.png')}
+                      source={require('../../assets/images/member-parent-profile-icon.jpg')}
                       style={styles.parentProfileImage}
                     />
                   ) : action.title === 'My Reservations' ? (
                     <Image
                       accessibilityLabel="My Reservations"
                       resizeMode="contain"
-                      source={require('../../assets/images/member-reservations-icon.png')}
+                      source={require('../../assets/images/member-reservations-icon.jpg')}
                       style={styles.reservationsImage}
                     />
                   ) : action.title === 'Everything Dogs' ? (
                     <Image
                       accessibilityLabel="Everything Dogs"
                       resizeMode="contain"
-                      source={require('../../assets/images/member-everything-dogs-icon.png')}
+                      source={require('../../assets/images/member-everything-dogs-icon.jpg')}
                       style={styles.everythingDogsImage}
                     />
                   ) : (

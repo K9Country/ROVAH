@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, typography } from '../../constants/theme';
 import { SmsConsent } from '../../components/sms-consent';
+import { prepareImageUpload } from '../../lib/image-upload';
 import { formatUsPhoneNumber, hasValidUsPhoneNumber, phoneNumberHelpText } from '../../lib/phone-number';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../services/auth-context';
@@ -233,16 +234,13 @@ export default function HostOnboardingScreen() {
     try {
       setIsUploadingProfilePhoto(true);
       const asset = result.assets[0];
-      const rawExtension = asset.fileName?.split('.').pop() ?? asset.mimeType?.split('/').pop() ?? 'jpg';
-      const extension = rawExtension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg';
-      const path = `${session.user.id}/host-photo-${Date.now()}.${extension}`;
-      const response = await fetch(asset.uri);
-      const arrayBuffer = await response.arrayBuffer();
+      const upload = await prepareImageUpload(asset, { maxDimension: 768, compress: 0.78 });
+      const path = `${session.user.id}/host-photo-${Date.now()}.${upload.extension}`;
 
       const { error: uploadError } = await supabase.storage
         .from('host-profile-images')
-        .upload(path, arrayBuffer, {
-          contentType: asset.mimeType ?? 'image/jpeg',
+        .upload(path, upload.arrayBuffer, {
+          contentType: upload.contentType,
           upsert: true,
         });
       if (uploadError) throw uploadError;

@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '../../constants/theme';
 import { HostPageGuide } from '../../components/host-page-guide';
+import { prepareImageUpload } from '../../lib/image-upload';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../services/auth-context';
 
@@ -184,12 +185,9 @@ export default function LocalPromotionsScreen() {
 
   const uploadPromotionImage = async (asset: ImagePicker.ImagePickerAsset) => {
     if (!session?.user.id) throw new Error('Please sign in again before uploading a photo.');
-    const contentType = supportedMimeTypes.includes(asset.mimeType ?? '') ? asset.mimeType! : 'image/jpeg';
-    const extension = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg';
-    const path = `${session.user.id}/promotion-${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
-    const response = await fetch(asset.uri);
-    if (!response.ok) throw new Error('We could not read that photo. Please choose it again.');
-    const { error } = await supabase.storage.from('promotion-images').upload(path, await response.arrayBuffer(), { contentType, upsert: false });
+    const upload = await prepareImageUpload(asset, { maxDimension: 1600, compress: 0.8 });
+    const path = `${session.user.id}/promotion-${Date.now()}-${Math.random().toString(36).slice(2)}.${upload.extension}`;
+    const { error } = await supabase.storage.from('promotion-images').upload(path, upload.arrayBuffer, { contentType: upload.contentType, upsert: false });
     if (error) throw error;
     return path;
   };

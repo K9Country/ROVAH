@@ -8,6 +8,7 @@ import { colors } from '../../constants/theme';
 import { memberUi } from '../../constants/member-ui';
 import { HostPageGuide } from '../../components/host-page-guide';
 import { dogBreeds } from '../../constants/dog-breeds';
+import { prepareImageUpload } from '../../lib/image-upload';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../services/auth-context';
 
@@ -112,13 +113,10 @@ export default function DogProfilesScreen() {
 
   const uploadDogPhoto = async (dogId: string, asset: ImagePicker.ImagePickerAsset) => {
     if (!session?.user.id) return;
-    const supportedMimeTypes = ['image/jpeg', 'image/png', 'image/webp'];
-    const contentType = supportedMimeTypes.includes(asset.mimeType ?? '') ? asset.mimeType! : 'image/jpeg';
-    const extension = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg';
-    const photoPath = `${session.user.id}/${dogId}.${extension}`;
+    const upload = await prepareImageUpload(asset, { maxDimension: 768, compress: 0.78 });
+    const photoPath = `${session.user.id}/${dogId}.${upload.extension}`;
     const existingPhotoPath = dogs.find((dog) => dog.id === dogId)?.photo_path;
-    const response = await fetch(asset.uri);
-    const { error: uploadError } = await supabase.storage.from('dog-profile-images').upload(photoPath, await response.arrayBuffer(), { contentType, upsert: true });
+    const { error: uploadError } = await supabase.storage.from('dog-profile-images').upload(photoPath, upload.arrayBuffer, { contentType: upload.contentType, upsert: true });
     if (uploadError) throw uploadError;
     const { error: profileError } = await supabase.from('dog_profiles').update({ photo_path: photoPath }).eq('id', dogId).eq('user_id', session.user.id);
     if (profileError) throw profileError;

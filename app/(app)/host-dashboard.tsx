@@ -26,6 +26,7 @@ import { UnreadMessageIcon } from '../../components/unread-message-icon';
 import { HostPageGuide } from '../../components/host-page-guide';
 import { colors, shadows } from '../../constants/theme';
 import { getUnreadConversationIds } from '../../lib/messaging';
+import { prepareImageUpload } from '../../lib/image-upload';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../services/auth-context';
 import type { HostProfile } from '../../types/host-profile';
@@ -300,17 +301,14 @@ export default function HostDashboardScreen() {
     try {
       setIsUploadingProfilePhoto(true);
       const asset = result.assets[0];
-            const rawExtension = asset.fileName?.split('.').pop() ?? asset.mimeType?.split('/').pop() ?? 'jpg';
-            const extension = rawExtension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg';
-            // Use a new path for every replacement so the browser never reuses a cached prior photo.
-            const path = `${session.user.id}/host-photo-${Date.now()}.${extension}`;
-      const response = await fetch(asset.uri);
-      const arrayBuffer = await response.arrayBuffer();
+      const upload = await prepareImageUpload(asset, { maxDimension: 768, compress: 0.78 });
+      // Use a new path for every replacement so the browser never reuses a cached prior photo.
+      const path = `${session.user.id}/host-photo-${Date.now()}.${upload.extension}`;
 
       const { error: uploadError } = await supabase.storage
         .from('host-profile-images')
-        .upload(path, arrayBuffer, {
-          contentType: asset.mimeType ?? 'image/jpeg',
+        .upload(path, upload.arrayBuffer, {
+          contentType: upload.contentType,
           upsert: true,
         });
       if (uploadError) throw uploadError;
@@ -481,7 +479,7 @@ export default function HostDashboardScreen() {
                   icon={'\u{1F4C5}'}
                   label="Reservations"
                   detail="View upcoming visits, completed visits, and your site schedule."
-                  imageSource={require('../../assets/images/host-reservations-icon.png')}
+                  imageSource={require('../../assets/images/host-reservations-icon.jpg')}
                   hasUnread={unreadReservationPropertyIds.includes(property.id)}
                   pulseForUnread
                   onPress={() => void openReservations(property)}
@@ -490,7 +488,7 @@ export default function HostDashboardScreen() {
                   icon={'\u{1F4AC}'}
                   label="Messages"
                   detail="Communicate with guests"
-                  imageSource={require('../../assets/images/host-messages-icon.png')}
+                  imageSource={require('../../assets/images/host-messages-icon.jpg')}
                   hasUnread={hasUnreadGuestMessages}
                   onPress={() => router.push(`/host-messages?propertyId=${property.id}` as never)}
                 />
@@ -498,21 +496,21 @@ export default function HostDashboardScreen() {
                   icon={'\u{1F4CC}'}
                   label="Guest Welcome Message"
                   detail="Automatically send your saved message after a reservation is confirmed."
-                  imageSource={require('../../assets/images/host-welcome-message-icon.png')}
+                  imageSource={require('../../assets/images/host-welcome-message-icon.jpg')}
                   onPress={() => router.push(`/host-welcome-message?propertyId=${property.id}&propertyName=${encodeURIComponent(property.name)}` as never)}
                 />
                 <PropertyTool
                   icon={'\u{2B50}'}
                   label="Site Reviews"
                   detail="Read guest feedback about this private space."
-                  imageSource={require('../../assets/images/host-site-reviews-icon.png')}
+                  imageSource={require('../../assets/images/host-site-reviews-icon.jpg')}
                   onPress={() => router.push(`/host-reviews?propertyId=${property.id}&propertyName=${encodeURIComponent(property.name)}` as never)}
                 />
                 <PropertyTool
                   icon={'\u{1F465}'}
                   label="Guest Reviews"
                   detail="Review completed guests and view feedback shared by other hosts."
-                  imageSource={require('../../assets/images/host-guest-reviews-icon.png')}
+                  imageSource={require('../../assets/images/host-guest-reviews-icon.jpg')}
                   onPress={() => router.push(`/host-reviews?propertyId=${property.id}&propertyName=${encodeURIComponent(property.name)}&view=guest_records` as never)}
                 />
               </View>

@@ -390,7 +390,7 @@ export default function SignInScreen() {
                   accessibilityLabel="ROVAH host with ROVAH artwork"
                   contentFit="cover"
                   contentPosition="top"
-                  source={require('../../assets/images/rovah-host-sign-in-header.png')}
+                  source={require('../../assets/images/rovah-host-sign-in-header.jpg')}
                   style={styles.hostEntryHero}
                 />
               </View>

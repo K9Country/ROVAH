@@ -20,6 +20,7 @@ import { colors } from '../../constants/theme';
 import { memberUi } from '../../constants/member-ui';
 import { HostPageGuide } from '../../components/host-page-guide';
 import { SmsConsent } from '../../components/sms-consent';
+import { prepareImageUpload } from '../../lib/image-upload';
 import { formatUsPhoneNumber, hasValidUsPhoneNumber, phoneNumberHelpText } from '../../lib/phone-number';
 import { markExplicitMemberSignOut } from '../../lib/member-entry';
 import { supabase } from '../../lib/supabase';
@@ -77,7 +78,8 @@ export default function GuestProfileScreen() {
   const [isComplete, setIsComplete] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ProfileFieldName, string>>>({});
-  const [profileImageUri, setProfileImageUri] = useState<string | null>(null);
+  const [profileImage, setProfileImage] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [savedProfileImageUri, setSavedProfileImageUri] = useState<string | null>(null);
   const [dogProfiles, setDogProfiles] = useState<DogSummary[]>([]);
   const [smsUpdates, setSmsUpdates] = useState(false);
   const [savedSmsUpdates, setSavedSmsUpdates] = useState(false);
@@ -130,7 +132,7 @@ export default function GuestProfileScreen() {
           dog_details: savedProfile.dog_details,
         });
         setIsComplete(Boolean(savedProfile.profile_completed_at));
-        if (savedProfile.profile_image_path) setProfileImageUri(supabase.storage.from('guest-profile-images').getPublicUrl(savedProfile.profile_image_path).data.publicUrl);
+        if (savedProfile.profile_image_path) setSavedProfileImageUri(supabase.storage.from('guest-profile-images').getPublicUrl(savedProfile.profile_image_path).data.publicUrl);
       } else {
         const metadataNameParts = normalizeNameParts(
           typeof session.user.user_metadata?.first_name === 'string' ? session.user.user_metadata.first_name : '',
@@ -144,7 +146,8 @@ export default function GuestProfileScreen() {
           email: session.user.email ?? '',
         });
         setIsComplete(false);
-        setProfileImageUri(null);
+        setProfileImage(null);
+        setSavedProfileImageUri(null);
       }
 
       const { data: smsPreference } = await supabase.from('sms_notification_preferences').select('sms_updates, consented_phone').eq('user_id', session.user.id).maybeSingle();
@@ -195,7 +198,7 @@ export default function GuestProfileScreen() {
 
   const pickProfileImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [1, 1], mediaTypes: ['images'], quality: 0.8 });
-    if (!result.canceled) setProfileImageUri(result.assets[0].uri);
+    if (!result.canceled) setProfileImage(result.assets[0]);
   };
 
   const saveParentProfileDraftAndOpenDogs = async () => {
@@ -285,10 +288,10 @@ export default function GuestProfileScreen() {
       setStatusMessage('');
 
       let profileImagePath: string | null = null;
-      if (profileImageUri) {
+      if (profileImage) {
         profileImagePath = `${session.user.id}/profile.jpg`;
-        const response = await fetch(profileImageUri);
-        const { error: uploadError } = await supabase.storage.from('guest-profile-images').upload(profileImagePath, await response.arrayBuffer(), { contentType: 'image/jpeg', upsert: true });
+        const upload = await prepareImageUpload(profileImage, { maxDimension: 768, compress: 0.78 });
+        const { error: uploadError } = await supabase.storage.from('guest-profile-images').upload(profileImagePath, upload.arrayBuffer, { contentType: upload.contentType, upsert: true });
         if (uploadError) throw uploadError;
       }
 
@@ -436,7 +439,7 @@ export default function GuestProfileScreen() {
             </View>
             <Pressable accessibilityLabel="Choose profile photo" accessibilityRole="button" onPress={() => void pickProfileImage()} style={styles.profilePhotoControl}>
               <View style={styles.profilePhotoButton}>
-                <Image source={profileImageUri ? { uri: profileImageUri } : require('../../assets/images/k9-11.png')} style={styles.profilePhoto} />
+                <Image source={profileImage?.uri || savedProfileImageUri ? { uri: profileImage?.uri ?? savedProfileImageUri! } : require('../../assets/images/k9-11.png')} style={styles.profilePhoto} />
               </View>
             </Pressable>
           </View>

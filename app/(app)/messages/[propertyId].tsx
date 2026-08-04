@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, shadows, typography } from '../../../constants/theme';
 import { ConversationAvatar } from '../../../components/conversation-avatar';
+import { prepareImageUpload } from '../../../lib/image-upload';
 import { supabase } from '../../../lib/supabase';
 import { ensureMessagingSession } from '../../../lib/anonymous-session';
 import { formatMessageTimestamp, getUnreadMessageIds, markConversationRead } from '../../../lib/messaging';
@@ -352,18 +353,14 @@ export default function PropertyMessageThreadScreen() {
   const uploadMessageImage = async (asset: ImagePicker.ImagePickerAsset) => {
     if (!conversation || !activeUserId || isUploadingImage) return;
 
-    const extension = (asset.mimeType?.split('/')[1] ?? 'jpg')
-      .replace('jpeg', 'jpg')
-      .replace(/[^a-z0-9]/gi, '') || 'jpg';
-    const path = `${conversation.id}/${activeUserId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
-
     try {
       setIsUploadingImage(true);
-      const response = await fetch(asset.uri);
+      const upload = await prepareImageUpload(asset, { maxDimension: 1600, compress: 0.78 });
+      const path = `${conversation.id}/${activeUserId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${upload.extension}`;
       const { error: uploadError } = await supabase.storage
         .from('message-images')
-        .upload(path, await response.arrayBuffer(), {
-          contentType: asset.mimeType ?? 'image/jpeg',
+        .upload(path, upload.arrayBuffer, {
+          contentType: upload.contentType,
           upsert: false,
         });
       if (uploadError) throw uploadError;
