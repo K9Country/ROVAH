@@ -485,7 +485,7 @@ export default function HostDashboardScreen() {
                 <Text style={styles.dashboardSectionTitle}>Build a Stronger Listing</Text>
                 <DashboardAction label="Get Discovered" detail="Share a $2.00 site message with eligible new local members." onPress={() => router.push(`/local-promotions?propertyId=${property.id}` as never)} />
                 <DashboardAction label="Subscriptions" detail="Create, modify, or end repeat-visit packages for this site." onPress={() => router.push(`/subscriptions/${property.id}` as never)} />
-                <DashboardAction label="Make Your Site Stand Out" detail="Keep the listing, photos, and guest feedback current." onPress={() => router.push(`/property-draft/${property.id}` as never)} />
+                <DashboardAction label="Property Management" detail="Manage the listing, photos, hours, rules, and guest details." showStar onPress={() => router.push(`/property-draft/${property.id}` as never)} />
                 <DashboardAction label="Communicate With Your Guest" detail="Send a site-only broadcast to guests connected to this private space." onPress={() => router.push(`/host-guest-message?propertyId=${property.id}&propertyName=${encodeURIComponent(property.name)}` as never)} />
               </View>
 
@@ -495,7 +495,7 @@ export default function HostDashboardScreen() {
                 steps={[
                   { title: 'Get discovered', text: 'Tap Get Discovered to see how many new guests live within 50 miles of this site. Write one short message, preview it, and pay $2 only when guests are available. ROVAH sends the promotion after Stripe confirms the payment.' },
                   { title: 'Set up subscriptions', text: 'Tap Subscriptions to make a repeat-visit package. Choose the number of visits, the price, and whether new guests can still buy it. Ending an offer stops new purchases; it does not take away visits that guests already paid for.' },
-                  { title: 'Keep your listing honest', text: 'Tap Make Your Site Stand Out whenever a photo, rule, price, gate instruction, amenity, or available time changes. Guests should always see the same information they will find when they arrive.' },
+                  { title: 'Manage your property', text: 'Tap Property Management whenever a photo, rule, price, gate instruction, amenity, or available time changes. Guests should always see the same information they will find when they arrive.' },
                   { title: 'Send a site message', text: 'Tap Communicate With Your Guest when you need to send one update about this site, such as a gate reminder or a weather change. Read the message before you send it.' },
                 ]}
               />
@@ -899,14 +899,17 @@ function PropertyTool({
 function DashboardAction({
   label,
   detail,
+  showStar = false,
   onPress,
 }: {
   label: string;
   detail: string;
+  showStar?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.growthAction, pressed && styles.buttonPressed]}>
+      {showStar ? <Text accessibilityLabel="Important property management" style={styles.growthActionStar}>★</Text> : null}
       <View style={styles.growthActionCopy}>
         <Text style={styles.growthActionLabel}>{label}</Text>
         <Text style={styles.growthActionDetail}>{detail}</Text>
@@ -971,6 +974,7 @@ const styles = StyleSheet.create({
   dashboardSectionEyebrow: { color: colors.brown, fontSize: 11, fontWeight: '900', letterSpacing: 1.1, marginHorizontal: 16 },
   dashboardSectionTitle: { color: colors.muted, fontSize: 13, lineHeight: 19, marginHorizontal: 16, marginTop: 5, marginBottom: 10 },
   growthAction: { alignItems: 'center', borderTopColor: colors.border, borderTopWidth: 1, flexDirection: 'row', minHeight: 62, paddingHorizontal: 16 },
+  growthActionStar: { color: '#C93B35', fontSize: 16, marginRight: 10 },
   growthActionCopy: { flex: 1 },
   growthActionLabel: { color: colors.forest, fontSize: 15, fontWeight: '900' },
   growthActionDetail: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 2 },
