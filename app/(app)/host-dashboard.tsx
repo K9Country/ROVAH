@@ -23,6 +23,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { UnreadMessageIcon } from '../../components/unread-message-icon';
+import { AttentionIndicator } from '../../components/attention-indicator';
 import { HostPageGuide } from '../../components/host-page-guide';
 import { colors, shadows } from '../../constants/theme';
 import { getUnreadConversationIds } from '../../lib/messaging';
@@ -63,7 +64,7 @@ export default function HostDashboardScreen() {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
 
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async (showLoading = true) => {
     if (!session?.user.id) {
       setDashboardData({ profile: null, properties: [], total_host_earnings: 0 });
       setUnreadReservationPropertyIds([]);
@@ -72,7 +73,7 @@ export default function HostDashboardScreen() {
     }
 
     setErrorMessage(null);
-    setIsLoading(true);
+    if (showLoading) setIsLoading(true);
 
     const loadHostingRecords = () =>
       Promise.all([
@@ -193,6 +194,8 @@ export default function HostDashboardScreen() {
 
   useEffect(() => {
     void loadDashboard();
+    const refreshInterval = setInterval(() => void loadDashboard(false), 15_000);
+    return () => clearInterval(refreshInterval);
   }, [loadDashboard]);
 
   useEffect(() => {
@@ -864,7 +867,7 @@ function PropertyTool({
   return (
     <Animated.View style={[styles.propertyTool, unreadCardStyle]}>
       <Pressable
-        accessibilityLabel={hasUnread && pulseForUnread ? 'New reservation. Open Reservations.' : label}
+        accessibilityLabel={hasUnread ? `New ${label === 'Reservations' ? 'reservation' : 'message'}. Open ${label}.` : label}
         accessibilityRole="button"
         onPress={onPress}
         style={({ pressed }) => [styles.propertyToolPressable, pressed && styles.buttonPressed]}
@@ -873,7 +876,10 @@ function PropertyTool({
           {imageSource ? (
             <View style={styles.propertyToolArtworkWrap}>
               <Image source={imageSource} style={styles.propertyToolArtwork} />
-              {hasUnread && (label === 'Guest Messages' || label === 'Messages') ? <UnreadMessageIcon hasUnread size="small" style={styles.propertyToolUnreadBadge} /> : null}
+              <AttentionIndicator
+                active={hasUnread}
+                label={label === 'Reservations' ? 'New reservation' : 'New message'}
+              />
             </View>
           ) : label === 'Guest Messages' || label === 'Messages' ? (
             <UnreadMessageIcon hasUnread={hasUnread} size="small" />

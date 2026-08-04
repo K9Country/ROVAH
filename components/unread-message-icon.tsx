@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { colors } from '../constants/theme';
+import { AttentionIndicator } from './attention-indicator';
 
 type UnreadMessageIconProps = {
   hasUnread: boolean;
@@ -72,6 +73,7 @@ export function UnreadMessageIcon({
       ) : (
         <Text style={[styles.icon, size === 'small' && styles.smallIcon]}>💬</Text>
       )}
+      <AttentionIndicator active={hasUnread} label="New message" />
     </Animated.View>
   );
 }
