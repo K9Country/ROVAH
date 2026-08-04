@@ -68,6 +68,11 @@ type ScheduleDatePickerTarget = 'start' | 'end' | null;
 type DateAvailabilityOverride = Omit<PropertyDateAvailability, 'id' | 'created_at' | 'updated_at'> & {
   id?: string;
 };
+type PendingTemplateHours = {
+  schedule: DaySchedule[];
+  clearedDateAvailability: DateAvailabilityOverride[];
+  conflictCount: number;
+};
 type PropertyBasicsDraft = {
   name: string;
   shortDescription: string;
@@ -170,6 +175,7 @@ export default function PropertyDraftScreen() {
   const [scheduleDatePickerTarget, setScheduleDatePickerTarget] = useState<ScheduleDatePickerTarget>(null);
   const [scheduleDatePickerMonth, setScheduleDatePickerMonth] = useState(() => startOfDay(new Date()));
   const [dateAvailability, setDateAvailability] = useState<DateAvailabilityOverride[]>([]);
+  const [pendingTemplateHours, setPendingTemplateHours] = useState<PendingTemplateHours | null>(null);
   const [propertyBasics, setPropertyBasics] = useState<PropertyBasicsDraft | null>(null);
   const [availabilityCalendarMonth, setAvailabilityCalendarMonth] = useState(() => startOfDay(new Date()));
   const [selectedCalendarDates, setSelectedCalendarDates] = useState<string[]>([]);
@@ -529,30 +535,30 @@ export default function PropertyDraftScreen() {
       return isWithinRange && selectedScheduleDays.includes(overrideDay);
     });
 
-    const saveTemplateHours = async (replaceDateExceptions: boolean) => {
-      const nextDateAvailability = replaceDateExceptions
-        ? dateAvailability.filter((override) => !conflictingDateOverrides.includes(override))
-        : dateAvailability;
-
-      setSchedule(nextSchedule);
-      setDateAvailability(nextDateAvailability);
-      setHasUnsavedChanges(true);
-      await saveListing(false, nextSchedule, nextDateAvailability);
-    };
-
     if (conflictingDateOverrides.length > 0) {
-      Alert.alert(
-        'Replace calendar exceptions?',
-        `${conflictingDateOverrides.length} date-specific calendar exception${conflictingDateOverrides.length === 1 ? '' : 's'} conflict with these new hours. Replace them to make every selected day in this range follow the new schedule.`,
-        [
-          { text: 'Keep exceptions', style: 'cancel', onPress: () => void saveTemplateHours(false) },
-          { text: 'Replace exceptions', onPress: () => void saveTemplateHours(true) },
-        ],
-      );
+      setPendingTemplateHours({
+        schedule: nextSchedule,
+        clearedDateAvailability: dateAvailability.filter((override) => !conflictingDateOverrides.includes(override)),
+        conflictCount: conflictingDateOverrides.length,
+      });
       return;
     }
 
-    await saveTemplateHours(false);
+    setSchedule(nextSchedule);
+    setHasUnsavedChanges(true);
+    await saveListing(false, nextSchedule);
+  };
+
+  const savePendingTemplateHours = async (replaceExceptions: boolean) => {
+    if (!pendingTemplateHours) return;
+
+    const { schedule: nextSchedule, clearedDateAvailability } = pendingTemplateHours;
+    const nextDateAvailability = replaceExceptions ? clearedDateAvailability : dateAvailability;
+    setPendingTemplateHours(null);
+    setSchedule(nextSchedule);
+    setDateAvailability(nextDateAvailability);
+    setHasUnsavedChanges(true);
+    await saveListing(false, nextSchedule, nextDateAvailability);
   };
 
   const chooseTime = (time: string) => {
@@ -1366,6 +1372,43 @@ export default function PropertyDraftScreen() {
             <ListingGuideStep number="6" title="Save, then submit" text="Save Draft keeps work private while you edit. Submit for Review sends the finished listing to ROVAH; members cannot reserve it until approval." />
           </View>
         </ScrollView>
+
+        <Modal
+          animationType="fade"
+          onRequestClose={() => setPendingTemplateHours(null)}
+          transparent
+          visible={pendingTemplateHours !== null}
+        >
+          <View style={styles.deleteConfirmBackdrop}>
+            <View accessibilityViewIsModal style={styles.deleteConfirmSheet}>
+              <Text style={styles.deleteConfirmTitle}>Replace calendar exceptions?</Text>
+              <Text style={styles.deleteConfirmText}>
+                {pendingTemplateHours
+                  ? `${pendingTemplateHours.conflictCount} date-specific calendar exception${pendingTemplateHours.conflictCount === 1 ? '' : 's'} conflict with these hours.`
+                  : ''}{' '}
+                Replacing them makes every selected day in this range follow the new schedule. Keeping them preserves those individual exceptions.
+              </Text>
+              <View style={styles.deleteConfirmActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isPublishing}
+                  onPress={() => void savePendingTemplateHours(false)}
+                  style={[styles.deleteConfirmCancel, isPublishing && styles.disabled]}
+                >
+                  <Text style={styles.deleteConfirmCancelText}>Keep Exceptions</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isPublishing}
+                  onPress={() => void savePendingTemplateHours(true)}
+                  style={[styles.deleteConfirmButton, isPublishing && styles.disabled]}
+                >
+                  {isPublishing ? <ActivityIndicator color="#FFFDF8" /> : <Text style={styles.deleteConfirmButtonText}>Replace Exceptions</Text>}
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
 
         <Modal
           animationType="slide"
