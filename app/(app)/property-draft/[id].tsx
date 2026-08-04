@@ -742,45 +742,16 @@ export default function PropertyDraftScreen() {
       }
 
       if (seasonalRange) {
-        let seasonalDelete = supabase
-          .from('property_availability')
-          .delete()
-          .eq('property_id', id)
-          .in('day_of_week', seasonalRange.days);
-        seasonalDelete = seasonalRange.startsOn
-          ? seasonalDelete.eq('starts_on', seasonalRange.startsOn)
-          : seasonalDelete.is('starts_on', null);
-        const { error: seasonalDeleteError } = seasonalRange.endsOn
-          ? await seasonalDelete.eq('ends_on', seasonalRange.endsOn)
-          : await seasonalDelete.is('ends_on', null);
-        if (seasonalDeleteError) throw seasonalDeleteError;
-
-        const { error: seasonalInsertError } = await supabase
-          .from('property_availability')
-          .insert(seasonalRange.days.map((day_of_week) => ({
-            property_id: id,
-            day_of_week,
-            start_time: templateStartTime,
-            end_time: templateEndTime,
-            starts_on: seasonalRange.startsOn,
-            ends_on: seasonalRange.endsOn,
-          })));
-        if (seasonalInsertError) throw seasonalInsertError;
-        setAvailabilityRanges((current) => [
-          ...current.filter((item) => !(
-            seasonalRange.days.includes(item.day_of_week)
-            && item.starts_on === seasonalRange.startsOn
-            && item.ends_on === seasonalRange.endsOn
-          )),
-          ...seasonalRange.days.map((day_of_week) => ({
-            property_id: id,
-            day_of_week,
-            start_time: templateStartTime,
-            end_time: templateEndTime,
-            starts_on: seasonalRange.startsOn,
-            ends_on: seasonalRange.endsOn,
-          } as PropertyAvailability)),
-        ]);
+        const { error: seasonalReplaceError } = await supabase.rpc('replace_property_seasonal_availability', {
+          p_property_id: id,
+          p_days: seasonalRange.days,
+          p_start_time: templateStartTime,
+          p_end_time: templateEndTime,
+          p_starts_on: seasonalRange.startsOn,
+          p_ends_on: seasonalRange.endsOn,
+        });
+        if (seasonalReplaceError) throw seasonalReplaceError;
+        await loadDraft();
       } else {
         const { error: availabilityDeleteError } = await supabase
           .from('property_availability')
