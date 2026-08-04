@@ -160,3 +160,26 @@ export async function markConversationRead(conversationId: string) {
     target_conversation_id: conversationId,
   });
 }
+
+export async function hidePropertyConversation(
+  conversation: PropertyConversation,
+  userId: string
+) {
+  const hiddenColumn = conversation.guest_id === userId
+    ? 'guest_hidden_at'
+    : conversation.host_id === userId
+      ? 'host_hidden_at'
+      : null;
+
+  if (!hiddenColumn) throw new Error('You are not a participant in this conversation.');
+
+  const { data, error } = await supabase
+    .from('property_conversations')
+    .update({ [hiddenColumn]: new Date().toISOString() })
+    .eq('id', conversation.id)
+    .select('id')
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) throw new Error('This conversation is no longer available.');
+}

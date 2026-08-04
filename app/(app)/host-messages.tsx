@@ -16,7 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConversationAvatar } from '../../components/conversation-avatar';
 import { colors, shadows, typography } from '../../constants/theme';
 import { HostPageGuide } from '../../components/host-page-guide';
-import { formatMessageTimestamp, getLastMessageTimes, getUnreadConversationIds } from '../../lib/messaging';
+import { formatMessageTimestamp, getLastMessageTimes, getUnreadConversationIds, hidePropertyConversation } from '../../lib/messaging';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../services/auth-context';
 import type { PropertyConversation } from '../../types/messaging';
@@ -100,12 +100,12 @@ export default function HostMessagesScreen() {
       ])
     );
     setConversations(
-      rows.map((row) => ({
+      rows.filter((row) => !row.host_hidden_at).map((row) => ({
         ...row,
         personName: people.get(row.guest_id) ?? 'Guest',
         profileImageUrl: avatarUrls.get(row.guest_id),
         lastMessageAt: lastMessageTimes.get(row.id),
-      }))
+      })).sort((left, right) => new Date(right.lastMessageAt ?? right.created_at).getTime() - new Date(left.lastMessageAt ?? left.created_at).getTime())
     );
     setUnreadConversationIds(unreadIds);
   }, [propertyId, session?.user.email, session?.user.id, session?.user.user_metadata?.full_name]);
@@ -127,20 +127,18 @@ export default function HostMessagesScreen() {
     setConversationPendingDeletion(conversation);
   };
 
-  const confirmDeleteConversation = async (conversationId: string) => {
+  const confirmDeleteConversation = async (conversation: ConversationListItem) => {
     try {
-      setDeletingConversationId(conversationId);
-      const { data, error } = await supabase.from('property_conversations').delete().eq('id', conversationId).select('id');
-      if (error) throw error;
-      if (!data?.length) throw new Error('This conversation can no longer be deleted.');
-      setConversations((current) => current.filter((conversation) => conversation.id !== conversationId));
+      setDeletingConversationId(conversation.id);
+      await hidePropertyConversation(conversation, session!.user.id);
+      setConversations((current) => current.filter((item) => item.id !== conversation.id));
       setUnreadConversationIds((current) => {
         const next = new Set(current);
-        next.delete(conversationId);
+        next.delete(conversation.id);
         return next;
       });
     } catch (error) {
-      Alert.alert('Unable to delete conversation', error instanceof Error ? error.message : 'Please try again.');
+      Alert.alert('Unable to hide conversation', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setDeletingConversationId(null);
       setConversationPendingDeletion(null);
@@ -235,7 +233,7 @@ export default function HostMessagesScreen() {
             <Text style={styles.deleteModalTitle}>Delete conversation?</Text>
             <Text style={styles.deleteModalText}>
               {conversationPendingDeletion
-                ? `This permanently deletes your conversation with ${conversationPendingDeletion.personName} for both of you.`
+                ? `This removes your conversation with ${conversationPendingDeletion.personName} from your inbox. New messages will show it again.`
                 : ''}
             </Text>
             <View style={styles.deleteModalActions}>
@@ -252,12 +250,12 @@ export default function HostMessagesScreen() {
                 disabled={deletingConversationId !== null || conversationPendingDeletion === null}
                 onPress={() => {
                   if (conversationPendingDeletion) {
-                    void confirmDeleteConversation(conversationPendingDeletion.id);
+                    void confirmDeleteConversation(conversationPendingDeletion);
                   }
                 }}
                 style={[styles.confirmDeleteButton, deletingConversationId !== null && styles.deleteButtonDisabled]}
               >
-                {deletingConversationId ? <ActivityIndicator color={colors.warmWhite} size="small" /> : <Text style={styles.confirmDeleteText}>Delete</Text>}
+                {deletingConversationId ? <ActivityIndicator color={colors.warmWhite} size="small" /> : <Text style={styles.confirmDeleteText}>Hide</Text>}
               </Pressable>
             </View>
           </View>

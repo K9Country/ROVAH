@@ -16,7 +16,7 @@ import { colors, shadows } from '../../constants/theme';
 import { memberUi } from '../../constants/member-ui';
 import { HostPageGuide } from '../../components/host-page-guide';
 import { ConversationAvatar } from '../../components/conversation-avatar';
-import { formatMessageTimestamp, getLastMessageTimes, getUnreadConversationIds } from '../../lib/messaging';
+import { formatMessageTimestamp, getLastMessageTimes, getUnreadConversationIds, hidePropertyConversation } from '../../lib/messaging';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../services/auth-context';
 import type { PropertyConversation } from '../../types/messaging';
@@ -96,13 +96,14 @@ export default function MessagesScreen() {
     );
     setConversations(
       rows
-        .filter((row) => !row.guest_history_cleared_at || lastMessageTimes.has(row.id))
+        .filter((row) => !row.guest_hidden_at)
         .map((row) => ({
         ...row,
         personName: people.get(row.host_id) ?? 'Host',
         profileImageUrl: avatarUrls.get(row.host_id),
         lastMessageAt: lastMessageTimes.get(row.id),
         }))
+        .sort((left, right) => new Date(right.lastMessageAt ?? right.created_at).getTime() - new Date(left.lastMessageAt ?? left.created_at).getTime())
     );
     setUnreadConversationIds(unreadIds);
   }, [session?.user.email, session?.user.id, session?.user.user_metadata?.full_name]);
@@ -121,26 +122,24 @@ export default function MessagesScreen() {
 
   const deleteConversation = (conversation: ConversationListItem) => {
     if (deletingConversationId) return;
-    Alert.alert('Delete conversation?', `This will permanently delete your conversation with ${conversation.personName} for both of you.`, [
+    Alert.alert('Hide conversation?', `This removes your conversation with ${conversation.personName} from your inbox. New messages will show it again.`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => void confirmDeleteConversation(conversation.id) },
+      { text: 'Hide', style: 'destructive', onPress: () => void confirmDeleteConversation(conversation) },
     ]);
   };
 
-  const confirmDeleteConversation = async (conversationId: string) => {
+  const confirmDeleteConversation = async (conversation: ConversationListItem) => {
     try {
-      setDeletingConversationId(conversationId);
-      const { data, error } = await supabase.from('property_conversations').delete().eq('id', conversationId).select('id');
-      if (error) throw error;
-      if (!data?.length) throw new Error('This conversation can no longer be deleted.');
-      setConversations((current) => current.filter((conversation) => conversation.id !== conversationId));
+      setDeletingConversationId(conversation.id);
+      await hidePropertyConversation(conversation, session!.user.id);
+      setConversations((current) => current.filter((item) => item.id !== conversation.id));
       setUnreadConversationIds((current) => {
         const next = new Set(current);
-        next.delete(conversationId);
+        next.delete(conversation.id);
         return next;
       });
     } catch (error) {
-      Alert.alert('Unable to delete conversation', error instanceof Error ? error.message : 'Please try again.');
+      Alert.alert('Unable to hide conversation', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setDeletingConversationId(null);
     }
@@ -199,7 +198,7 @@ export default function MessagesScreen() {
                   {conversation.lastMessageAt ? <Text style={styles.lastMessageTime}>{formatMessageTimestamp(conversation.lastMessageAt)}</Text> : null}
                 </View>
               </Pressable>
-              <Pressable accessibilityLabel={`Delete conversation with ${conversation.personName}`} accessibilityRole="button" disabled={isDeleting} onPress={() => deleteConversation(conversation)} style={styles.deleteConversationButton}>
+              <Pressable accessibilityLabel={`Hide conversation with ${conversation.personName}`} accessibilityRole="button" disabled={isDeleting} onPress={() => deleteConversation(conversation)} style={styles.deleteConversationButton}>
                 {isDeleting ? <ActivityIndicator color={colors.brown} size="small" /> : <Text style={styles.deleteConversationText}>×</Text>}
               </Pressable>
             </View>;

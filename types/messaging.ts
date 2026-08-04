@@ -6,6 +6,8 @@ export type PropertyConversation = {
   guest_last_read_at: string;
   host_last_read_at: string;
   guest_history_cleared_at: string | null;
+  guest_hidden_at: string | null;
+  host_hidden_at: string | null;
   created_at: string;
 };
 
