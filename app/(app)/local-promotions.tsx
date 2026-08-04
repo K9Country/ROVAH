@@ -92,6 +92,14 @@ export default function LocalPromotionsScreen() {
     && new Date(promotion.ends_at!).getTime() > Date.now()
   ) ?? null, [promotions, selectedPropertyId]);
 
+  // Promotion History is a performance report. Keep payment attempts in local
+  // state for checkout and cooldown handling, but never show unsent records
+  // alongside results that hosts use to judge campaign performance.
+  const performancePromotions = useMemo(
+    () => promotions.filter((promotion) => ['active', 'expired'].includes(promotion.status)),
+    [promotions]
+  );
+
   const load = useCallback(async () => {
     if (!session?.user.id) return;
     const [propertyResult, promotionResult, notificationResult] = await Promise.all([
@@ -338,7 +346,7 @@ export default function LocalPromotionsScreen() {
         {showPreview ? <View style={styles.previewCard}><Text style={styles.previewEyebrow}>MEMBER DISCOVERY PREVIEW</Text>{selectedImage ? <Image contentFit="cover" source={{ uri: selectedImage.uri }} style={styles.previewImage} /> : null}<Text style={styles.previewTitle}>{selectedProperty?.name ?? 'Your private space'}</Text><Text style={styles.previewMessage}>{message.trim() || 'Your message will appear here.'}</Text><View style={styles.previewAction}><Text style={styles.previewActionText}>View Private Space</Text></View></View> : null}
       </View>
       <Pressable accessibilityRole="button" disabled={!selectedPropertyId || !message.trim() || !siteAddressReady || isSaving || Boolean(isStartingCheckout) || Boolean(promotionCooldown && promotionCooldown.promotion.status !== 'pending_payment')} onPress={() => void buyPromotion()} style={[styles.saveButton, styles.buyButton, (!selectedPropertyId || !message.trim() || !siteAddressReady || isSaving || Boolean(isStartingCheckout) || Boolean(promotionCooldown && promotionCooldown.promotion.status !== 'pending_payment')) && styles.disabledButton]}>{isSaving || isStartingCheckout ? <ActivityIndicator color={colors.warmWhite} /> : <Text style={styles.saveButtonText}>{promotionCooldown?.promotion.status === 'pending_payment' ? 'Resume $2 Payment' : promotionCooldown ? `Next promotion available in ${promotionCooldown.daysRemaining} day${promotionCooldown.daysRemaining === 1 ? '' : 's'}` : 'Buy It — $2'}</Text>}</Pressable>
-      <Text style={styles.saveNote}>{promotionCooldown?.promotion.status === 'pending_payment' ? 'Your site has a $2 payment waiting in Stripe. Resume checkout to send the message; no member message has been sent yet.' : promotionCooldown ? `One site promotion is available every 7 days. Your next promotion opens ${promotionCooldown.nextAvailableAt.toLocaleDateString()}.` : siteAddressReady ? 'No money is charged unless eligible local members are available. A private record is kept below for every promotion.' : 'ROVAH uses the saved property address—not your phone location—to calculate the 50-mile audience.'}</Text>
+      <Text style={styles.saveNote}>{promotionCooldown?.promotion.status === 'pending_payment' ? 'Your site has a $2 payment waiting in Stripe. Resume checkout to send the message; no member message has been sent yet.' : promotionCooldown ? `One site promotion is available every 7 days. Your next promotion opens ${promotionCooldown.nextAvailableAt.toLocaleDateString()}.` : siteAddressReady ? 'No money is charged unless eligible local members are available. Results for sent promotions appear below.' : 'ROVAH uses the saved property address—not your phone location—to calculate the 50-mile audience.'}</Text>
     </>}
     <View style={styles.currentResultsCard}>
       <Text style={styles.currentResultsEyebrow}>{currentPromotion ? 'CURRENT PROMOTION RESULTS' : 'YOUR 50-MILE NEW GUEST OPPORTUNITY'}</Text>
@@ -351,8 +359,8 @@ export default function LocalPromotionsScreen() {
         <Text style={styles.currentResultsText}>This count includes eligible members within 50 miles who have not followed this site or made a confirmed reservation here.</Text>
       </>}
     </View>
-    <Text style={styles.historyHeading}>Promotion History</Text>
-    {promotions.length === 0 ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>No promotions yet</Text><Text style={styles.emptyText}>Preview your message, then choose Buy It — $2 when you are ready.</Text></View> : promotions.map((promotion) => <PromotionHistoryCard key={promotion.id} promotion={promotion} />)}
+    <Text style={styles.historyHeading}>Promotion Performance</Text>
+    {performancePromotions.length === 0 ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>No sent promotions yet</Text><Text style={styles.emptyText}>After a promotion reaches local members, its delivery and engagement results will appear here.</Text></View> : performancePromotions.map((promotion) => <PromotionHistoryCard key={promotion.id} promotion={promotion} />)}
     <HostPageGuide title="How to use Promotion Center" intro="Use this page to send one short message to new local dog owners near your site." steps={[{ title: 'Choose the site', text: 'Tap the site you want to promote. The green box tells you how many new local guests are within 50 miles.' }, { title: 'Write and check your message', text: 'Pick a sample or write your own message. Add a photo if you want. Tap Preview Promotion before paying.' }, { title: 'Pay and send', text: 'Tap Buy It — $2. After Stripe confirms payment, ROVAH sends the promotion. You are not charged when there are no eligible guests.' }, { title: 'Read your results', text: 'New guests is the starting audience. Delivered shows messages sent. Views and Opens show what guests did during the seven-day promotion.' }]} />
   </ScrollView></SafeAreaView>;
 }
