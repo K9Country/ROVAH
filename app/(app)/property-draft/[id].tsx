@@ -236,12 +236,11 @@ export default function PropertyDraftScreen() {
     setDateAvailability((dateAvailabilityResult.data ?? []) as DateAvailabilityOverride[]);
     const savedAvailability = (availabilityResult.data ?? []) as PropertyAvailability[];
     setAvailabilityRanges(savedAvailability);
-      if (savedAvailability[0]) {
-        setTemplateStartTime(normalizeTime(savedAvailability[0].start_time));
-        setTemplateEndTime(normalizeTime(savedAvailability[0].end_time));
-        setTemplateStartDate(savedAvailability[0].starts_on ?? '');
-        setTemplateEndDate(savedAvailability[0].ends_on ?? '');
-      }
+    // Apply Hours is a new update, not an editor for whichever saved range
+    // happens to be returned first. Starting today prevents a past schedule
+    // from silently reusing a future start date.
+    setTemplateStartDate(dateKey(new Date()));
+    setTemplateEndDate('');
     setSchedule(
       dayNames.map((_, day_of_week) => {
         const saved = savedAvailability.find((item) => item.day_of_week === day_of_week);
@@ -496,8 +495,8 @@ export default function PropertyDraftScreen() {
     const startsOn = templateStartDate.trim();
     const endsOn = templateEndDate.trim();
 
-    if ((startsOn && !endsOn) || (!startsOn && endsOn)) {
-      Alert.alert('Add both dates', 'Enter both a beginning date and an ending date, or leave both blank for an ongoing schedule.');
+    if (!startsOn && endsOn) {
+      Alert.alert('Add a beginning date', 'Choose when these hours begin before adding an optional ending date.');
       return;
     }
 
@@ -543,15 +542,17 @@ export default function PropertyDraftScreen() {
       return;
     }
 
-    await saveListing(false, nextSchedule, dateAvailability, {
+    const saved = await saveListing(false, nextSchedule, dateAvailability, {
       days: selectedScheduleDays,
       startsOn: startsOn || null,
       endsOn: endsOn || null,
     });
+    if (!saved) return;
     // Always re-read the source of truth. This prevents the host calendar
     // from displaying local hours that failed to save and therefore are not
     // available to guests.
     await loadDraft();
+    Alert.alert('Hours saved', 'Your guest availability has been updated.');
   };
 
   const savePendingTemplateHours = async (replaceExceptions: boolean) => {
@@ -560,10 +561,12 @@ export default function PropertyDraftScreen() {
     const { schedule: nextSchedule, clearedDateAvailability, days, startsOn, endsOn } = pendingTemplateHours;
     const nextDateAvailability = replaceExceptions ? clearedDateAvailability : dateAvailability;
     setPendingTemplateHours(null);
-    await saveListing(false, nextSchedule, nextDateAvailability, { days, startsOn, endsOn });
+    const saved = await saveListing(false, nextSchedule, nextDateAvailability, { days, startsOn, endsOn });
+    if (!saved) return;
     // The saved schedule, not the optimistic local form values, determines
     // what a guest can reserve.
     await loadDraft();
+    Alert.alert('Hours saved', 'Your guest availability has been updated.');
   };
 
   const chooseTime = (time: string) => {
@@ -652,8 +655,8 @@ export default function PropertyDraftScreen() {
     scheduleToSave = schedule,
     dateAvailabilityToSave = dateAvailability,
     seasonalRange?: { days: number[]; startsOn: string | null; endsOn: string | null },
-  ) {
-    if (!id || !property || !propertyBasics || !session?.user.id) return;
+  ): Promise<boolean> {
+    if (!id || !property || !propertyBasics || !session?.user.id) return false;
     const wasPublished = property.is_published;
     const hourlyRate = Number(propertyBasics.pricePerHour);
     const acreage = propertyBasics.acreage.trim() ? Number(propertyBasics.acreage) : null;
@@ -668,17 +671,17 @@ export default function PropertyDraftScreen() {
     );
     if (propertyBasics.name.trim().length < 3 || propertyBasics.shortDescription.trim().length < 20 || !propertyBasics.siteAddress.trim() || !propertyBasics.city.trim() || propertyBasics.state.trim().length !== 2 || !propertyBasics.postalCode.trim() || !propertyBasics.timeZone || !Number.isFinite(hourlyRate) || hourlyRate <= 0 || acreage === null || !Number.isFinite(acreage) || acreage < 0 || (propertyBasics.isFullyFenced && (fenceHeight === null || !Number.isFinite(fenceHeight) || fenceHeight <= 0))) {
       Alert.alert('Complete property basics', 'Add a property name, description, full address, a valid hourly rate, and valid acreage or fence details before saving.');
-      return;
+      return false;
     }
 
     if (submitForReview && images.length === 0) {
       Alert.alert('Add a property photo', 'Upload at least one photo before publishing your listing.');
-      return;
+      return false;
     }
 
     if (submitForReview && !propertyBasics.siteAddress.trim()) {
       Alert.alert('Add the site address', 'Add the exact street address so guests can open the correct location in Google Maps.');
-      return;
+      return false;
     }
 
     if (submitForReview && (
@@ -690,12 +693,12 @@ export default function PropertyDraftScreen() {
         'Complete property details and rules',
         'Add parking, gate access, and guest rules before publishing.'
       );
-      return;
+      return false;
     }
 
     if (submitForReview && selectedAmenities.length === 0) {
       Alert.alert('Add amenities', 'Select at least one amenity for Know Before You Go.');
-      return;
+      return false;
     }
 
     const primaryPhoto = images.find((image) => image.is_cover) ?? images[0];
@@ -705,7 +708,7 @@ export default function PropertyDraftScreen() {
         'Check your schedule',
         'For an open day, choose an opening time that is earlier than the closing time.'
       );
-      return;
+      return false;
     }
 
     try {
@@ -851,11 +854,13 @@ export default function PropertyDraftScreen() {
       } else if (!submitForReview) {
         Alert.alert('Draft saved', 'Your updates are saved privately. Submit the listing for review when you are ready.');
       }
+      return true;
     } catch (error) {
       Alert.alert(
         'Unable to save listing',
         error instanceof Error ? error.message : 'Please try again.'
       );
+      return false;
     } finally {
       setIsPublishing(false);
     }
