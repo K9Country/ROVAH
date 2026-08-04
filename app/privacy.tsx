@@ -1,6 +1,6 @@
 import { Stack, router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, typography } from '../constants/theme';
@@ -10,6 +10,30 @@ type PolicySection = {
   title: string;
   body: string;
 };
+
+const CANONICAL_PRIVACY_POLICY = `ROVAH PRIVACY POLICY
+Effective Date: August 4, 2026
+
+This is ROVAH's official public privacy policy for its website, accounts, and text-message program.
+
+1. INFORMATION WE COLLECT
+ROVAH collects the information needed to operate its marketplace and accounts, including profile and contact details, reservation and payment records, messages, and property or pet information that users provide.
+
+For the text-message program, we may collect a mobile telephone number, SMS consent choice, consent date and source, opt-out status, and information needed to send reservation, account, or message updates.
+
+2. HOW WE USE INFORMATION
+We use information to provide and support ROVAH, process reservations and payments, respond to requests, protect the service, and comply with law. We use mobile numbers and messaging consent solely to operate, document, and support ROVAH communications.
+
+3. MOBILE MESSAGING PRIVACY
+ROVAH sends text messages only to users who separately choose to receive them. Messages may include reservation, account, and message updates. Consent is not required to use ROVAH. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help.
+
+ROVAH does not share, sell, rent, or disclose mobile telephone numbers, SMS opt-in data, or messaging consent with third parties or affiliates for marketing or promotional purposes. Service providers may process information on ROVAH's behalf solely to provide ROVAH services; they may not use mobile numbers, SMS opt-in data, or messaging consent for their own marketing or promotional purposes.
+
+4. CONSENT AND YOUR CHOICES
+Users opt in through an unchecked, optional consent control in ROVAH. We record the consent choice and phone number associated with it. You may opt out at any time by replying STOP or by turning off text-message updates in ROVAH.
+
+5. CONTACT
+For privacy questions, requests, or support, email support@rovah.dog.`;
 
 function formatPolicyText(value: string) {
   return value
@@ -78,16 +102,7 @@ function PolicyBody({ body }: { body: string }) {
 }
 
 export default function PrivacyScreen() {
-  const [policy, setPolicy] = useState('');
-  const [error, setError] = useState(false);
-  const { introduction, sections } = useMemo(() => splitPolicy(policy), [policy]);
-
-  useEffect(() => {
-    fetch('/privacy-policy.txt')
-      .then((response) => response.ok ? response.text() : Promise.reject(new Error('Privacy policy unavailable')))
-      .then(setPolicy)
-      .catch(() => setError(true));
-  }, []);
+  const { introduction, sections } = useMemo(() => splitPolicy(CANONICAL_PRIVACY_POLICY), []);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -107,10 +122,7 @@ export default function PrivacyScreen() {
           </View>
         </View>
 
-        {!policy && !error ? <View style={styles.loading}><ActivityIndicator color={colors.forest} /></View> : null}
-        {error ? <View style={styles.error}><Text style={styles.errorText}>The privacy policy could not be loaded. Please try again later.</Text></View> : null}
-
-        {policy ? <>
+        <>
           <View style={styles.introCard}>
             <Text style={styles.introLabel}>AT A GLANCE</Text>
             <Text style={styles.introText}>{introduction}</Text>
@@ -132,7 +144,7 @@ export default function PrivacyScreen() {
             <Text style={styles.contactTitle}>Questions about privacy?</Text>
             <Text style={styles.contactText}>Email support@rovah.dog and our team will help with your privacy question or request.</Text>
           </View>
-        </> : null}
+        </>
       </ScrollView>
     </SafeAreaView>
   );
