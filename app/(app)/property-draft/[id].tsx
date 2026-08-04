@@ -521,9 +521,38 @@ export default function PropertyDraftScreen() {
           }
         : day
     );
-    setSchedule(nextSchedule);
-    setHasUnsavedChanges(true);
-    await saveListing(false, nextSchedule);
+    const conflictingDateOverrides = dateAvailability.filter((override) => {
+      const overrideDay = new Date(`${override.availability_date}T12:00:00`).getDay();
+      const isWithinRange = (!startsOn || override.availability_date >= startsOn)
+        && (!endsOn || override.availability_date <= endsOn);
+
+      return isWithinRange && selectedScheduleDays.includes(overrideDay);
+    });
+
+    const saveTemplateHours = async (replaceDateExceptions: boolean) => {
+      const nextDateAvailability = replaceDateExceptions
+        ? dateAvailability.filter((override) => !conflictingDateOverrides.includes(override))
+        : dateAvailability;
+
+      setSchedule(nextSchedule);
+      setDateAvailability(nextDateAvailability);
+      setHasUnsavedChanges(true);
+      await saveListing(false, nextSchedule, nextDateAvailability);
+    };
+
+    if (conflictingDateOverrides.length > 0) {
+      Alert.alert(
+        'Replace calendar exceptions?',
+        `${conflictingDateOverrides.length} date-specific calendar exception${conflictingDateOverrides.length === 1 ? '' : 's'} conflict with these new hours. Replace them to make every selected day in this range follow the new schedule.`,
+        [
+          { text: 'Keep exceptions', style: 'cancel', onPress: () => void saveTemplateHours(false) },
+          { text: 'Replace exceptions', onPress: () => void saveTemplateHours(true) },
+        ],
+      );
+      return;
+    }
+
+    await saveTemplateHours(false);
   };
 
   const chooseTime = (time: string) => {
@@ -606,7 +635,11 @@ export default function PropertyDraftScreen() {
     setHasUnsavedChanges(true);
   };
 
-  async function saveListing(submitForReview: boolean, scheduleToSave = schedule) {
+  async function saveListing(
+    submitForReview: boolean,
+    scheduleToSave = schedule,
+    dateAvailabilityToSave = dateAvailability,
+  ) {
     if (!id || !property || !propertyBasics || !session?.user.id) return;
     const wasPublished = property.is_published;
     const hourlyRate = Number(propertyBasics.pricePerHour);
@@ -711,11 +744,11 @@ export default function PropertyDraftScreen() {
         .eq('property_id', id);
       if (dateAvailabilityDeleteError) throw dateAvailabilityDeleteError;
 
-      if (dateAvailability.length > 0) {
+      if (dateAvailabilityToSave.length > 0) {
         const { error: dateAvailabilityInsertError } = await supabase
           .from('property_date_availability')
           .insert(
-            dateAvailability.map(({ availability_date, is_open, start_time, end_time }) => ({
+            dateAvailabilityToSave.map(({ availability_date, is_open, start_time, end_time }) => ({
               property_id: id,
               availability_date,
               is_open,
