@@ -37,7 +37,10 @@ const samples = [
   'Looking for a more peaceful dog outing? This private space is ready for your next visit.',
 ];
 const supportedMimeTypes = ['image/jpeg', 'image/png', 'image/webp'];
-const maxImageBytes = 5 * 1024 * 1024;
+// Source photos may be large straight from a phone. They are resized and
+// recompressed before upload, so only reject files that are unreasonable to
+// process on-device.
+const maxSourceImageBytes = 25 * 1024 * 1024;
 const promotionCooldownMs = 7 * 24 * 60 * 60 * 1000;
 
 export default function LocalPromotionsScreen() {
@@ -176,8 +179,8 @@ export default function LocalPromotionsScreen() {
       Alert.alert('Choose a photo', 'Please select a JPG, PNG, or WebP image.');
       return;
     }
-    if (typeof asset.fileSize === 'number' && asset.fileSize > maxImageBytes) {
-      Alert.alert('Photo is too large', 'Choose an image smaller than 5 MB.');
+    if (typeof asset.fileSize === 'number' && asset.fileSize > maxSourceImageBytes) {
+      Alert.alert('Photo is too large', 'Choose an image smaller than 25 MB. ROVAH will optimize it before upload.');
       return;
     }
     setSelectedImage(asset);
@@ -217,7 +220,9 @@ export default function LocalPromotionsScreen() {
       return promotion;
     } catch (error) {
       if (uploadedImagePath) await supabase.storage.from('promotion-images').remove([uploadedImagePath]);
-      setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'We could not prepare this promotion. Please review the message and try again.' });
+      const message = error instanceof Error ? error.message : 'We could not prepare this promotion. Please review the message and try again.';
+      setNotice({ tone: 'error', message });
+      Alert.alert('Promotion not started', message);
     } finally { setIsSaving(false); }
     return null;
   };
@@ -238,7 +243,9 @@ export default function LocalPromotionsScreen() {
       await Linking.openURL(data.checkoutUrl);
       await load();
     } catch (error) {
-      setNotice({ tone: 'error', message: error instanceof Error ? error.message : 'Secure promotion checkout is not configured. Your draft remains private.' });
+      const message = error instanceof Error ? error.message : 'Secure promotion checkout is not configured. Your draft remains private.';
+      setNotice({ tone: 'error', message });
+      Alert.alert('Payment did not open', message);
     } finally { setIsStartingCheckout(null); }
   };
 
