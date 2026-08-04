@@ -474,15 +474,6 @@ export default function PropertyDraftScreen() {
     setHasUnsavedChanges(true);
   };
 
-  const updateSchedule = (day: number, changes: Partial<DaySchedule>) => {
-    setSchedule((current) =>
-      current.map((item) =>
-        item.day_of_week === day ? { ...item, ...changes } : item
-      )
-    );
-    setHasUnsavedChanges(true);
-  };
-
   const toggleScheduleDaySelection = (day: number) => {
     setSelectedScheduleDays((current) =>
       current.includes(day)
@@ -582,10 +573,6 @@ export default function PropertyDraftScreen() {
       setTemplateStartTime(time);
     } else if (timePickerTarget.kind === 'template-end') {
       setTemplateEndTime(time);
-    } else if (timePickerTarget.kind === 'day-start') {
-      updateSchedule(timePickerTarget.day, { start_time: time });
-    } else if (timePickerTarget.kind === 'day-end') {
-      updateSchedule(timePickerTarget.day, { end_time: time });
     }
 
     setTimePickerTarget(null);
@@ -1163,33 +1150,6 @@ export default function PropertyDraftScreen() {
                 {isPublishing ? <ActivityIndicator color={colors.warmWhite} size="small" /> : <Text style={styles.applyHoursButtonText}>Apply & Save Hours</Text>}
               </Pressable>
             </View>
-
-            {schedule.map((day) => (
-              <View key={day.day_of_week} style={styles.scheduleRow}>
-                <View style={styles.scheduleDayCell}>
-                  <Text style={styles.scheduleDay}>{dayNames[day.day_of_week]}</Text>
-                  <View style={styles.dayTimeRow}>
-                    <Pressable
-                      accessibilityLabel={`${dayNames[day.day_of_week]} opening time`}
-                      onPress={() => setTimePickerTarget({ kind: 'day-start', day: day.day_of_week })}
-                      style={styles.dayTimeSelector}
-                    >
-                      <Text style={styles.dayTimeSelectorText}>{formatTimeLabel(day.start_time)}</Text>
-                      <Text style={styles.dayTimeSelectorHint}>⌄</Text>
-                    </Pressable>
-                    <Text style={styles.dayTimeSeparator}>to</Text>
-                    <Pressable
-                      accessibilityLabel={`${dayNames[day.day_of_week]} closing time`}
-                      onPress={() => setTimePickerTarget({ kind: 'day-end', day: day.day_of_week })}
-                      style={styles.dayTimeSelector}
-                    >
-                      <Text style={styles.dayTimeSelectorText}>{formatTimeLabel(day.end_time)}</Text>
-                      <Text style={styles.dayTimeSelectorHint}>⌄</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              </View>
-            ))}
 
             <View style={styles.calendarOverrideCard}>
               <Text style={styles.calendarOverrideTitle}>Calendar availability</Text>
