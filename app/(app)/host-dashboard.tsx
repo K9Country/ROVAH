@@ -974,7 +974,7 @@ const styles = StyleSheet.create({
   dashboardSectionEyebrow: { color: colors.brown, fontSize: 11, fontWeight: '900', letterSpacing: 1.1, marginHorizontal: 16 },
   dashboardSectionTitle: { color: colors.muted, fontSize: 13, lineHeight: 19, marginHorizontal: 16, marginTop: 5, marginBottom: 10 },
   growthAction: { alignItems: 'center', borderTopColor: colors.border, borderTopWidth: 1, flexDirection: 'row', minHeight: 62, paddingHorizontal: 16 },
-  growthActionStar: { color: '#C93B35', fontSize: 16, marginRight: 10 },
+  growthActionStar: { color: '#C93B35', fontSize: 20, marginRight: 10 },
   growthActionCopy: { flex: 1 },
   growthActionLabel: { color: colors.forest, fontSize: 15, fontWeight: '900' },
   growthActionDetail: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 2 },
