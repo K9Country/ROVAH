@@ -552,13 +552,15 @@ export default function PropertyDraftScreen() {
       return;
     }
 
-    setSchedule(nextSchedule);
-    setHasUnsavedChanges(true);
     await saveListing(false, nextSchedule, dateAvailability, {
       days: selectedScheduleDays,
       startsOn: startsOn || null,
       endsOn: endsOn || null,
     });
+    // Always re-read the source of truth. This prevents the host calendar
+    // from displaying local hours that failed to save and therefore are not
+    // available to guests.
+    await loadDraft();
   };
 
   const savePendingTemplateHours = async (replaceExceptions: boolean) => {
@@ -567,10 +569,10 @@ export default function PropertyDraftScreen() {
     const { schedule: nextSchedule, clearedDateAvailability, days, startsOn, endsOn } = pendingTemplateHours;
     const nextDateAvailability = replaceExceptions ? clearedDateAvailability : dateAvailability;
     setPendingTemplateHours(null);
-    setSchedule(nextSchedule);
-    setDateAvailability(nextDateAvailability);
-    setHasUnsavedChanges(true);
     await saveListing(false, nextSchedule, nextDateAvailability, { days, startsOn, endsOn });
+    // The saved schedule, not the optimistic local form values, determines
+    // what a guest can reserve.
+    await loadDraft();
   };
 
   const chooseTime = (time: string) => {
