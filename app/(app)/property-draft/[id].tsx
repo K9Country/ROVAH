@@ -1064,12 +1064,12 @@ export default function PropertyDraftScreen() {
 
           <Section
             title="Availability"
-            subtitle="Set weekly hours for a selected date range. Add another non-overlapping range for a different season; use the calendar only for one-day exceptions."
+            subtitle="Set the live hours guests can reserve. Your saved host schedule is the source of truth."
             icon="Calendar"
           >
             <View style={styles.quickHoursCard}>
               <Text style={styles.quickHoursTitle}>Apply hours</Text>
-              <Text style={styles.quickHoursText}>Choose the days you want to open, then set the hours and date range for this schedule.</Text>
+              <Text style={styles.quickHoursText}>Choose the open days and hours, then save. Guests see these saved hours right away.</Text>
 
               <View style={styles.templateTimeRow}>
                 <View style={styles.templateTimeField}>
@@ -1119,7 +1119,7 @@ export default function PropertyDraftScreen() {
               <View style={styles.scheduleRange}>
                 <Text style={styles.scheduleRangeTitle}>Schedule date range</Text>
                 <Text style={styles.scheduleRangeHint}>
-                  Choose when these weekly hours begin and end. Leave both dates blank to keep this schedule ongoing.
+                  Hours start today by default. Add an ending date only when you want a seasonal schedule.
                 </Text>
                 <View style={styles.scheduleRangeFields}>
                   <View style={styles.scheduleRangeField}>
@@ -1159,7 +1159,7 @@ export default function PropertyDraftScreen() {
             <View style={styles.calendarOverrideCard}>
               <Text style={styles.calendarOverrideTitle}>Calendar availability</Text>
               <Text style={styles.calendarOverrideText}>
-                Tap one or more dates, then mark all selected dates available or unavailable. Available dates use the matching weekday hours above.
+                Use this only for one-day exceptions, such as a closure or a special opening. Available dates use the saved schedule above.
               </Text>
 
               <View style={styles.calendarHeader}>
@@ -1366,7 +1366,7 @@ export default function PropertyDraftScreen() {
             <ListingGuideStep number="1" title="Add the basics" text="Enter the name, description, address, rate, acreage, and fence details. Members use this information to understand the site." />
             <ListingGuideStep number="2" title="Upload site photos" text="Add at least one clear photo of the actual space. Photos are required before review." />
             <ListingGuideStep number="3" title="Complete arrival details" text="Add parking and gate access, property rules, and every available amenity so guests know what to expect." />
-            <ListingGuideStep number="4" title="Set availability" text="Choose weekly days and hours, add a beginning and ending date for a seasonal schedule, then select Apply & Save Hours. Leave both dates blank for ongoing availability; use the calendar only for one-day exceptions." />
+            <ListingGuideStep number="4" title="Set availability" text="Choose the days and hours guests can reserve, then select Apply & Save Hours. The schedule starts today unless you choose another beginning date. Add an ending date only for a seasonal schedule. Wait for the Hours saved confirmation; guests then see that exact schedule. Use the calendar only for one-day exceptions." />
             <ListingGuideStep number="5" title="Choose the next action after approval" text="Use Reservations for visits, Messages for guest communication, and Grow Your Site to manage subscriptions, promotion, and listing updates." />
             <ListingGuideStep number="6" title="Save, then submit" text="Save Draft keeps work private while you edit. Submit for Review sends the finished listing to ROVAH; members cannot reserve it until approval." />
           </View>
