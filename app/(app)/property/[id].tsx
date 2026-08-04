@@ -381,8 +381,12 @@ export default function PropertyDetailsScreen() {
         : null;
     }
 
-    const weeklySchedule = availability.find((day) => day.day_of_week === date.getDay());
     const key = dateKey(date);
+    const weeklySchedule = availability.find((day) => (
+      day.day_of_week === date.getDay()
+      && (!day.starts_on || key >= day.starts_on)
+      && (!day.ends_on || key <= day.ends_on)
+    ));
     if (
       !weeklySchedule ||
       (weeklySchedule.starts_on && key < weeklySchedule.starts_on) ||

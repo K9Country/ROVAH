@@ -72,6 +72,9 @@ type PendingTemplateHours = {
   schedule: DaySchedule[];
   clearedDateAvailability: DateAvailabilityOverride[];
   conflictCount: number;
+  days: number[];
+  startsOn: string | null;
+  endsOn: string | null;
 };
 type PropertyBasicsDraft = {
   name: string;
@@ -166,6 +169,7 @@ export default function PropertyDraftScreen() {
   });
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   const [schedule, setSchedule] = useState<DaySchedule[]>(defaultSchedule);
+  const [availabilityRanges, setAvailabilityRanges] = useState<PropertyAvailability[]>([]);
   const [templateStartTime, setTemplateStartTime] = useState('08:00');
   const [templateEndTime, setTemplateEndTime] = useState('17:00');
   const [templateStartDate, setTemplateStartDate] = useState('');
@@ -231,6 +235,7 @@ export default function PropertyDraftScreen() {
     setSelectedAmenities((amenitiesResult.data ?? []).map((item) => item.amenity_code));
     setDateAvailability((dateAvailabilityResult.data ?? []) as DateAvailabilityOverride[]);
     const savedAvailability = (availabilityResult.data ?? []) as PropertyAvailability[];
+    setAvailabilityRanges(savedAvailability);
       if (savedAvailability[0]) {
         setTemplateStartTime(normalizeTime(savedAvailability[0].start_time));
         setTemplateEndTime(normalizeTime(savedAvailability[0].end_time));
@@ -540,25 +545,32 @@ export default function PropertyDraftScreen() {
         schedule: nextSchedule,
         clearedDateAvailability: dateAvailability.filter((override) => !conflictingDateOverrides.includes(override)),
         conflictCount: conflictingDateOverrides.length,
+        days: selectedScheduleDays,
+        startsOn: startsOn || null,
+        endsOn: endsOn || null,
       });
       return;
     }
 
     setSchedule(nextSchedule);
     setHasUnsavedChanges(true);
-    await saveListing(false, nextSchedule);
+    await saveListing(false, nextSchedule, dateAvailability, {
+      days: selectedScheduleDays,
+      startsOn: startsOn || null,
+      endsOn: endsOn || null,
+    });
   };
 
   const savePendingTemplateHours = async (replaceExceptions: boolean) => {
     if (!pendingTemplateHours) return;
 
-    const { schedule: nextSchedule, clearedDateAvailability } = pendingTemplateHours;
+    const { schedule: nextSchedule, clearedDateAvailability, days, startsOn, endsOn } = pendingTemplateHours;
     const nextDateAvailability = replaceExceptions ? clearedDateAvailability : dateAvailability;
     setPendingTemplateHours(null);
     setSchedule(nextSchedule);
     setDateAvailability(nextDateAvailability);
     setHasUnsavedChanges(true);
-    await saveListing(false, nextSchedule, nextDateAvailability);
+    await saveListing(false, nextSchedule, nextDateAvailability, { days, startsOn, endsOn });
   };
 
   const chooseTime = (time: string) => {
@@ -580,10 +592,15 @@ export default function PropertyDraftScreen() {
   const getCalendarDateOpen = (date: Date) => {
     const override = dateAvailability.find((item) => item.availability_date === dateKey(date));
     if (override) return override.is_open;
-    const weeklySchedule = schedule.find((item) => item.day_of_week === date.getDay());
     const key = dateKey(date);
+    const seasonalSchedule = availabilityRanges.find((item) => (
+      item.day_of_week === date.getDay()
+      && (!item.starts_on || key >= item.starts_on)
+      && (!item.ends_on || key <= item.ends_on)
+    ));
+    const weeklySchedule = seasonalSchedule ?? schedule.find((item) => item.day_of_week === date.getDay());
     return Boolean(
-      weeklySchedule?.enabled &&
+      weeklySchedule && (seasonalSchedule ? true : ('enabled' in weeklySchedule && weeklySchedule.enabled)) &&
         (!weeklySchedule.starts_on || key >= weeklySchedule.starts_on) &&
         (!weeklySchedule.ends_on || key <= weeklySchedule.ends_on),
     );
@@ -645,6 +662,7 @@ export default function PropertyDraftScreen() {
     submitForReview: boolean,
     scheduleToSave = schedule,
     dateAvailabilityToSave = dateAvailability,
+    seasonalRange?: { days: number[]; startsOn: string | null; endsOn: string | null },
   ) {
     if (!id || !property || !propertyBasics || !session?.user.id) return;
     const wasPublished = property.is_published;
@@ -652,6 +670,7 @@ export default function PropertyDraftScreen() {
     const acreage = propertyBasics.acreage.trim() ? Number(propertyBasics.acreage) : null;
     const fenceHeight = propertyBasics.fenceHeightFeet.trim() ? Number(propertyBasics.fenceHeightFeet) : null;
     const openDays = scheduleToSave.filter((day) => day.enabled);
+    const availabilityToPersist = availabilityRanges.length > 0 ? availabilityRanges : openDays;
     const invalidDay = openDays.find(
       (day) =>
         !/^\d{2}:\d{2}$/.test(day.start_time) ||
@@ -722,17 +741,58 @@ export default function PropertyDraftScreen() {
         if (amenitiesInsertError) throw amenitiesInsertError;
       }
 
-      const { error: availabilityDeleteError } = await supabase
-        .from('property_availability')
-        .delete()
-        .eq('property_id', id);
-      if (availabilityDeleteError) throw availabilityDeleteError;
+      if (seasonalRange) {
+        let seasonalDelete = supabase
+          .from('property_availability')
+          .delete()
+          .eq('property_id', id)
+          .in('day_of_week', seasonalRange.days);
+        seasonalDelete = seasonalRange.startsOn
+          ? seasonalDelete.eq('starts_on', seasonalRange.startsOn)
+          : seasonalDelete.is('starts_on', null);
+        const { error: seasonalDeleteError } = seasonalRange.endsOn
+          ? await seasonalDelete.eq('ends_on', seasonalRange.endsOn)
+          : await seasonalDelete.is('ends_on', null);
+        if (seasonalDeleteError) throw seasonalDeleteError;
 
-      if (openDays.length > 0) {
+        const { error: seasonalInsertError } = await supabase
+          .from('property_availability')
+          .insert(seasonalRange.days.map((day_of_week) => ({
+            property_id: id,
+            day_of_week,
+            start_time: templateStartTime,
+            end_time: templateEndTime,
+            starts_on: seasonalRange.startsOn,
+            ends_on: seasonalRange.endsOn,
+          })));
+        if (seasonalInsertError) throw seasonalInsertError;
+        setAvailabilityRanges((current) => [
+          ...current.filter((item) => !(
+            seasonalRange.days.includes(item.day_of_week)
+            && item.starts_on === seasonalRange.startsOn
+            && item.ends_on === seasonalRange.endsOn
+          )),
+          ...seasonalRange.days.map((day_of_week) => ({
+            property_id: id,
+            day_of_week,
+            start_time: templateStartTime,
+            end_time: templateEndTime,
+            starts_on: seasonalRange.startsOn,
+            ends_on: seasonalRange.endsOn,
+          } as PropertyAvailability)),
+        ]);
+      } else {
+        const { error: availabilityDeleteError } = await supabase
+          .from('property_availability')
+          .delete()
+          .eq('property_id', id);
+        if (availabilityDeleteError) throw availabilityDeleteError;
+
+        if (availabilityToPersist.length > 0) {
         const { error: availabilityInsertError } = await supabase
           .from('property_availability')
           .insert(
-            openDays.map(({ day_of_week, start_time, end_time, starts_on, ends_on }) => ({
+            availabilityToPersist.map(({ day_of_week, start_time, end_time, starts_on, ends_on }) => ({
               property_id: id,
               day_of_week,
               start_time,
@@ -742,6 +802,7 @@ export default function PropertyDraftScreen() {
             }))
           );
         if (availabilityInsertError) throw availabilityInsertError;
+        }
       }
 
       const { error: dateAvailabilityDeleteError } = await supabase
@@ -1038,7 +1099,7 @@ export default function PropertyDraftScreen() {
 
           <Section
             title="Availability"
-            subtitle="Set weekly hours for a selected date range, then use the calendar only for one-day exceptions."
+            subtitle="Set weekly hours for a selected date range. Add another non-overlapping range for a different season; use the calendar only for one-day exceptions."
             icon="Calendar"
           >
             <View style={styles.quickHoursCard}>
