@@ -74,4 +74,4 @@ $$;
 
 revoke all on function public.issue_resolution_discount(uuid, uuid, numeric, date, text) from public;
 revoke execute on function public.issue_resolution_discount(uuid, uuid, numeric, date, text) from anon;
-grant execute on function public.issue_resolution_discount(uuid, uuid, numeric, date, text) to authenticated;
+grant execute on function public.issue_resolution_discount(uuid, uuid, numeric, date, text) to authenticated;;

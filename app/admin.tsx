@@ -109,7 +109,9 @@ export default function AdministratorScreen() {
 
     setIsAdministrator(true);
     const [propertiesResult, hostsResult, detailsResult, amenitiesResult, imagesResult] = await Promise.all([
-      supabase.from('properties').select('*').neq('approval_status', 'draft').order('created_at', { ascending: true }),
+      // Only fully submitted sites enter administrator review. Draft spaces
+      // remain private to their host until the host completes and submits them.
+      supabase.from('properties').select('*').in('approval_status', ['pending', 'approved', 'declined']).order('created_at', { ascending: true }),
       supabase.from('host_profiles').select('user_id, full_name, email, phone, home_address, home_city, home_state, home_postal_code, primary_site_address, primary_site_city, primary_site_state, primary_site_postal_code, controls_property, accepted_host_terms_at, onboarding_completed_at, identity_verification_status, profile_image_path'),
       supabase.from('property_draft_details').select('property_id, parking_instructions, gate_access_instructions, arrival_instructions, property_rules, availability_notes'),
       supabase.from('property_amenities').select('property_id, amenity_code'),

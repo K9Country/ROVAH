@@ -400,14 +400,14 @@ export default function DashboardScreen() {
                     <UnreadMessageIcon
                       hasUnread={hasUnreadMessages}
                       imageSource={require('../../assets/images/member-messages-icon.jpg')}
-                      size="member"
+                      size="small"
                       style={styles.actionMessageIcon}
                     />
                   ) : action.title === 'Followed Sites' ? (
                     <Image
                       accessibilityLabel="Followed Sites"
                       resizeMode="contain"
-                      source={require('../../assets/images/member-followed-sites-icon.jpg')}
+                      source={require('../../assets/images/member-followed-sites-icon.png')}
                       style={styles.followedSitesImage}
                     />
                   ) : action.title === 'Dog Profiles' ? (
@@ -759,39 +759,39 @@ const styles = StyleSheet.create({
   actionCard: {
     alignItems: 'flex-start',
     width: '48.5%',
-    minHeight: 134,
+    minHeight: 116,
     backgroundColor: colors.warmWhite,
-    borderRadius: 18,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 13,
+    padding: 11,
     marginBottom: 0,
     ...shadows.card,
     justifyContent: 'center',
   },
-  everythingDogsActionCard: { backgroundColor: colors.warmWhite },
+  everythingDogsActionCard: { backgroundColor: colors.warmWhite, borderColor: colors.brown, borderWidth: 2 },
 
   actionIcon: {
-    fontSize: 41,
-    height: 46,
-    lineHeight: 46,
+    fontSize: 29,
+    height: 32,
+    lineHeight: 32,
   },
   dogProfilesImage: {
-    height: 46,
-    width: 46,
+    height: 32,
+    width: 32,
   },
-  parentProfileImage: { height: 46, width: 46 },
-  reservationsImage: { height: 46, width: 46 },
-  followedSitesImage: { height: 46, width: 46 },
-  everythingDogsImage: { height: 53, width: 86 },
+  parentProfileImage: { height: 32, width: 32 },
+  reservationsImage: { height: 32, width: 32 },
+  followedSitesImage: { height: 32, width: 32 },
+  everythingDogsImage: { height: 37, width: 60 },
   favoriteActionIcon: {
     color: colors.red,
   },
 
   actionMessageIcon: {},
   actionStack: { flex: 1, width: '100%' },
-  actionIconSlot: { alignItems: 'flex-start', height: 46, justifyContent: 'flex-start', marginBottom: 6, width: 46 },
-  everythingDogsIconSlot: { height: 53, marginBottom: 4, width: 86 },
+  actionIconSlot: { alignItems: 'flex-start', height: 32, justifyContent: 'flex-start', marginBottom: 5, width: 32 },
+  everythingDogsIconSlot: { height: 37, marginBottom: 3, width: 60 },
   actionCopy: { marginTop: 'auto', width: '100%' },
  
   actionTitle: { ...memberUi.cardTitle, marginBottom: 0 },

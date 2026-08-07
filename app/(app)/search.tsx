@@ -81,9 +81,6 @@ export default function SearchScreen() {
   >({});
   const [favoritePropertyIds, setFavoritePropertyIds] = useState<string[]>([]);
   const [favoriteSavingId, setFavoriteSavingId] = useState<string | null>(null);
-  const [selectedImageIdByProperty, setSelectedImageIdByProperty] = useState<
-    Record<string, string>
-  >({});
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   const [requiresFullFence, setRequiresFullFence] = useState(false);
@@ -524,15 +521,14 @@ export default function SearchScreen() {
         ? `${item.acreage} acre${item.acreage === 1 ? '' : 's'}`
         : 'Acreage not listed';
 
-    const selectedImageId = selectedImageIdByProperty[item.id];
-    const selectedImage =
-      item.images.find((image) => image.id === selectedImageId) ??
-      item.images.find((image) => image.is_cover) ??
-      item.images[0];
-    const selectedImageUrl =
-      selectedImage?.signed_url ??
+    const mediaImages = item.images.filter((image) => image.signed_url).slice(0, 3);
+    const fallbackImageUrl =
+      item.images.find((image) => image.is_cover)?.signed_url ??
+      item.images[0]?.signed_url ??
       item.hero_image_signed_url ??
       item.hero_image_url;
+    const shortDescription = item.short_description.replace(/\s+/g, ' ').trim();
+    const hasShortDescription = shortDescription.length > 0 && !/^(?:\.{3}|…)$/.test(shortDescription);
     const isFavorite = favoritePropertyIds.includes(item.id);
     const promotion = promotionsByProperty[item.id];
 
@@ -551,13 +547,47 @@ export default function SearchScreen() {
           }}
           style={({ pressed }) => pressed && styles.cardPressed}
         >
-        {selectedImageUrl ? (
+        {mediaImages.length > 1 ? (
+          <View style={styles.propertyMediaMosaic}>
+            <ExpoImage
+              accessibilityLabel={`${item.name} property photo 1`}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              priority="high"
+              source={{ uri: mediaImages[0].signed_url! }}
+              style={styles.propertyMediaPrimaryImage}
+              transition={150}
+            />
+            <View style={styles.propertyMediaSecondaryColumn}>
+              <ExpoImage
+                accessibilityLabel={`${item.name} property photo 2`}
+                cachePolicy="memory-disk"
+                contentFit="cover"
+                priority="high"
+                source={{ uri: mediaImages[1].signed_url! }}
+                style={styles.propertyMediaSecondaryImage}
+                transition={150}
+              />
+              {mediaImages[2] ? (
+                <ExpoImage
+                  accessibilityLabel={`${item.name} property photo 3`}
+                  cachePolicy="memory-disk"
+                  contentFit="cover"
+                  priority="high"
+                  source={{ uri: mediaImages[2].signed_url! }}
+                  style={styles.propertyMediaSecondaryImage}
+                  transition={150}
+                />
+              ) : null}
+            </View>
+          </View>
+        ) : fallbackImageUrl ? (
           <ExpoImage
-            accessibilityLabel={`${item.name} selected property photo`}
+            accessibilityLabel={`${item.name} property photo`}
             cachePolicy="memory-disk"
             contentFit="cover"
             priority="high"
-            source={{ uri: selectedImageUrl }}
+            source={{ uri: fallbackImageUrl }}
             style={styles.propertyImage}
             transition={150}
           />
@@ -571,10 +601,10 @@ export default function SearchScreen() {
           </View>
         )}
 
-        {item.images.length > 1 ? (
+        {item.images.length > 3 ? (
           <View style={styles.photoCounter}>
             <Text style={styles.photoCounterText}>
-              {(item.images.findIndex((image) => image.id === selectedImage?.id) + 1)} / {item.images.length}
+              +{item.images.length - 3}
             </Text>
           </View>
         ) : null}
@@ -598,54 +628,18 @@ export default function SearchScreen() {
           {favoriteSavingId === item.id ? (
             <ActivityIndicator color={isFavorite ? colors.red : colors.brown} size="small" />
           ) : (
-            <Text style={[styles.favoriteIcon, isFavorite && styles.favoriteIconSelected]}>
-              {isFavorite ? 'Following' : 'Follow'}
-            </Text>
+            <View style={styles.favoriteIconStack}>
+              {isFavorite ? (
+                <Text style={[styles.favoriteIcon, styles.favoriteIconSelected]}>♥︎</Text>
+              ) : (
+                <>
+                  <Text style={styles.favoriteIconWhiteFill}>♥︎</Text>
+                  <Text style={styles.favoriteIcon}>♡︎</Text>
+                </>
+              )}
+            </View>
           )}
         </Pressable>
-
-        {item.images.length > 1 ? (
-          <ScrollView
-            contentContainerStyle={styles.thumbnailRow}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-          >
-            {item.images.map((image) => {
-              const isSelected = image.id === selectedImage?.id;
-
-              return (
-                <Pressable
-                  accessibilityLabel={`Show property photo ${item.images.findIndex((candidate) => candidate.id === image.id) + 1}`}
-                  accessibilityRole="button"
-                  key={image.id}
-                  onPress={() =>
-                    setSelectedImageIdByProperty((current) => ({
-                      ...current,
-                      [item.id]: image.id,
-                    }))
-                  }
-                  style={[
-                    styles.thumbnailButton,
-                    isSelected && styles.thumbnailButtonSelected,
-                  ]}
-                >
-                  {image.signed_url ? (
-                    <ExpoImage
-                      cachePolicy="memory-disk"
-                      contentFit="cover"
-                      priority="low"
-                      source={{ uri: image.signed_url }}
-                      style={styles.thumbnailImage}
-                      transition={100}
-                    />
-                  ) : (
-                    <View style={styles.thumbnailPlaceholder} />
-                  )}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
 
         <Pressable
           accessibilityRole="button"
@@ -677,12 +671,11 @@ export default function SearchScreen() {
             <Text style={{ color: colors.brown, fontSize: 14, fontWeight: '900' }}>★ {Number(item.average_rating).toFixed(1)} guest rating</Text>
           </View>
 
-          <Text
-            numberOfLines={2}
-            style={styles.propertyDescription}
-          >
-            {item.short_description}
-          </Text>
+          {hasShortDescription ? (
+            <Text numberOfLines={2} style={styles.propertyDescription}>
+              {shortDescription}
+            </Text>
+          ) : null}
 
           <View style={styles.detailRow}>
             <Text style={styles.detailText}>
@@ -701,32 +694,6 @@ export default function SearchScreen() {
             </Text>
           </View>
         </Pressable>
-
-        {promotion ? (
-          <View style={styles.promotionCard}>
-            <Text style={styles.promotionEyebrow}>FEATURED BY THIS HOST</Text>
-            {promotion.image_url ? (
-              <Pressable
-                accessibilityHint="Opens the promotion photo full screen"
-                accessibilityLabel={`Open promotion photo for ${item.name}`}
-                accessibilityRole="button"
-                onPress={() => setExpandedPromotion(promotion)}
-                style={({ pressed }) => [
-                  styles.promotionImageButton,
-                  pressed && styles.cardPressed,
-                ]}
-              >
-                <Image
-                  accessibilityLabel={`Promotion photo for ${item.name}`}
-                  resizeMode="cover"
-                  source={{ uri: promotion.image_url }}
-                  style={styles.promotionImage}
-                />
-              </Pressable>
-            ) : null}
-            <Text style={styles.promotionMessage}>{promotion.message}</Text>
-          </View>
-        ) : null}
 
         <Pressable
           accessibilityLabel={`Message the host of ${item.name}`}
@@ -791,17 +758,31 @@ export default function SearchScreen() {
                 value={query}
               />
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ busy: isLocating }}
-                disabled={isLocating}
-                onPress={() => void handleUseCurrentLocation()}
-                style={[styles.locationButton, isLocating && styles.locationButtonDisabled]}
-              >
-                <Text style={styles.locationButtonText}>
-                  ◎ Use my current location
-                </Text>
-              </Pressable>
+              <View style={styles.searchPanelActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ busy: isLocating }}
+                  disabled={isLocating}
+                  onPress={() => void handleUseCurrentLocation()}
+                  style={[styles.locationButton, isLocating && styles.locationButtonDisabled]}
+                >
+                  <Text style={styles.locationButtonText}>
+                    ◎ Use my current location
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setIsFilterOpen(true)}
+                  style={styles.searchFilterButton}
+                >
+                  <Text style={styles.searchFilterButtonText}>
+                    {activeFilterCount > 0
+                      ? `Filter (${activeFilterCount})`
+                      : 'Filter'}
+                  </Text>
+                </Pressable>
+              </View>
 
               {isZipSearch ? (
                 <Text style={styles.zipSearchHint}>
@@ -809,20 +790,6 @@ export default function SearchScreen() {
                 </Text>
               ) : null}
 
-            </View>
-
-            <View style={styles.resultsHeading}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setIsFilterOpen(true)}
-                style={styles.filterButton}
-              >
-                <Text style={styles.filterButtonText}>
-                  {activeFilterCount > 0
-                    ? `Search Filter (${activeFilterCount})`
-                    : 'Search Filter'}
-                </Text>
-              </Pressable>
             </View>
             </View>
           </>
@@ -874,7 +841,7 @@ export default function SearchScreen() {
               { title: 'Search your area', text: 'Enter a city, ZIP code, or property name. You can also use your current location.' },
               { title: 'Use filters', text: 'Open Search Filter to narrow results by fencing, size, amenities, or other site features.' },
               { title: 'Open a listing', text: 'Review photos, rules, amenities, host details, local time, and available dates before reserving.' },
-              { title: 'Follow a favorite', text: 'Tap Follow on a listing to save it to Sites I Follow for a future visit.' },
+              { title: 'Follow a favorite', text: 'Tap the heart on a listing to save it to Sites I Follow for a future visit.' },
             ]}
           />
         }
@@ -1091,7 +1058,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: 20,
     paddingTop: 0,
-    paddingBottom: 36,
+    paddingBottom: 148,
   },
 
   backButton: {
@@ -1136,9 +1103,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 20,
-    marginTop: -58,
+    marginTop: -68,
     padding: 18,
-    marginBottom: 24,
+    marginBottom: 14,
   },
 
   inputLabel: {
@@ -1160,9 +1127,9 @@ const styles = StyleSheet.create({
   },
 
   locationButton: {
+    flex: 1,
     minHeight: 44,
     justifyContent: 'center',
-    marginTop: 4,
   },
 
   locationButtonDisabled: {
@@ -1181,26 +1148,27 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
 
-  resultsHeading: {
+  searchPanelActions: {
+    alignItems: 'center',
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    marginBottom: 14,
+    justifyContent: 'space-between',
+    marginTop: 8,
   },
 
-  filterButton: {
-    minHeight: 40,
+  searchFilterButton: {
     alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
     borderColor: colors.brown,
-    borderRadius: 20,
-    paddingHorizontal: 17,
+    borderRadius: 16,
+    borderWidth: 2,
+    justifyContent: 'center',
+    marginLeft: 12,
+    minHeight: 32,
+    paddingHorizontal: 11,
   },
 
-  filterButtonText: {
+  searchFilterButtonText: {
     color: colors.brown,
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '800',
   },
 
@@ -1339,8 +1307,8 @@ const styles = StyleSheet.create({
   propertyCard: {
     overflow: 'hidden',
     backgroundColor: colors.warmWhite,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 2,
+    borderColor: colors.brown,
     borderRadius: 20,
   },
 
@@ -1362,6 +1330,29 @@ const styles = StyleSheet.create({
     width: '100%',
   },
 
+  propertyMediaMosaic: {
+    backgroundColor: colors.lightGreen,
+    flexDirection: 'row',
+    gap: 2,
+    height: 210,
+    overflow: 'hidden',
+  },
+
+  propertyMediaPrimaryImage: {
+    flex: 1.65,
+    height: '100%',
+  },
+
+  propertyMediaSecondaryColumn: {
+    flex: 1,
+    gap: 2,
+  },
+
+  propertyMediaSecondaryImage: {
+    flex: 1,
+    width: '100%',
+  },
+
   photoCounter: {
     position: 'absolute',
     right: 12,
@@ -1374,66 +1365,47 @@ const styles = StyleSheet.create({
 
   favoriteButton: {
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 253, 248, 0.94)',
-    borderColor: colors.brown,
-    borderRadius: 20,
-    borderWidth: 1,
-    height: 40,
+    height: 44,
     justifyContent: 'center',
     position: 'absolute',
-    right: 12,
-    top: 12,
-    minWidth: 72,
-    paddingHorizontal: 10,
+    right: 10,
+    top: 10,
+    width: 44,
   },
 
   favoriteButtonSelected: {
-    backgroundColor: colors.warmWhite,
+    backgroundColor: 'transparent',
   },
 
+  favoriteIconStack: {
+    alignItems: 'center',
+    height: 34,
+    justifyContent: 'center',
+    width: 34,
+  },
   favoriteIcon: {
-    color: colors.brown,
-    fontSize: 12,
+    color: colors.red,
+    fontSize: 30,
     fontWeight: '900',
-    lineHeight: 16,
+    lineHeight: 34,
+    position: 'absolute',
+  },
+  favoriteIconWhiteFill: {
+    color: colors.warmWhite,
+    fontSize: 30,
+    fontWeight: '900',
+    lineHeight: 34,
+    position: 'absolute',
   },
 
   favoriteIconSelected: {
-    color: colors.forest,
+    color: colors.red,
   },
 
   photoCounterText: {
     color: colors.warmWhite,
     fontSize: 12,
     fontWeight: '900',
-  },
-
-  thumbnailRow: {
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-
-  thumbnailButton: {
-    borderColor: 'transparent',
-    borderRadius: 9,
-    borderWidth: 3,
-    overflow: 'hidden',
-  },
-
-  thumbnailButtonSelected: {
-    borderColor: colors.forest,
-  },
-
-  thumbnailImage: {
-    height: 54,
-    width: 74,
-  },
-
-  thumbnailPlaceholder: {
-    backgroundColor: colors.lightGreen,
-    height: 54,
-    width: 74,
   },
 
   imagePlaceholderIcon: {

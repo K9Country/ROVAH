@@ -18,6 +18,14 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => (
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[character] ?? character));
 
+const toE164 = (value: string) => {
+  const digits = value.replace(/\D/g, '');
+  if (value.trim().startsWith('+') && digits.length >= 10 && digits.length <= 15) return `+${digits}`;
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
+  return null;
+};
+
 const friendlyDate = (value: string | null, timeZone?: string | null) => value
   ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: timeZone ?? undefined }).format(new Date(value))
   : 'the scheduled time';
@@ -63,6 +71,7 @@ Deno.serve(async (req) => {
     const administratorEmail = Deno.env.get('ADMIN_NOTIFICATION_TO_EMAIL') ?? 'steve.myers@rovah.dog';
     const appUrl = (Deno.env.get('APP_URL') ?? 'https://rovah.dog').replace(/\/$/, '');
     const recipients: Array<{ email: string; subject: string; html: string }> = [];
+    let hostProfileSms: string | null = null;
 
     if (type === 'reservation_created') {
       const { data: booking, error } = await service
@@ -147,6 +156,8 @@ Deno.serve(async (req) => {
         .maybeSingle();
       const hostName = escapeHtml(hostProfile?.full_name || user.email || 'A new host');
       const hostEmail = escapeHtml(hostProfile?.email || user.email || 'No email available');
+      const hostSmsName = (hostProfile?.full_name || user.email || 'A new host').replace(/\s+/g, ' ').trim();
+      hostProfileSms = `ROVAH: New host profile created by ${hostSmsName}. Review: ${appUrl}/admin`;
       recipients.push({
         email: administratorEmail,
         subject: 'New ROVAH host profile created',
@@ -175,6 +186,41 @@ Deno.serve(async (req) => {
       if (!response.ok) {
         console.error('Resend rejected notification', await response.text());
         await service.from('app_email_notifications').delete().eq('event_type', type).eq('resource_id', resourceId).eq('recipient_email', normalizedEmail);
+      }
+    }
+
+    if (hostProfileSms) {
+      const administratorPhone = toE164(Deno.env.get('ADMIN_NOTIFICATION_TO_PHONE') ?? '');
+      const accountSid = Deno.env.get('TWILIO_ACCOUNT_SID');
+      const authToken = Deno.env.get('TWILIO_AUTH_TOKEN');
+      const from = toE164(Deno.env.get('TWILIO_FROM_NUMBER') ?? '');
+      if (!administratorPhone || !accountSid || !authToken || !from) {
+        console.error('Administrator SMS notification is not configured');
+      } else {
+        const smsRecipient = `sms:${administratorPhone}`;
+        const { error: smsLogError } = await service.from('app_email_notifications').insert({
+          event_type: type,
+          resource_id: resourceId,
+          recipient_email: smsRecipient,
+        });
+        if (smsLogError?.code !== '23505') {
+          if (smsLogError) {
+            console.error('SMS notification delivery log failed', smsLogError.message);
+          } else {
+            const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`, {
+              method: 'POST',
+              headers: {
+                Authorization: `Basic ${btoa(`${accountSid}:${authToken}`)}`,
+                'Content-Type': 'application/x-www-form-urlencoded',
+              },
+              body: new URLSearchParams({ To: administratorPhone, From: from, Body: hostProfileSms }),
+            });
+            if (!response.ok) {
+              console.error('Twilio rejected administrator notification', await response.text());
+              await service.from('app_email_notifications').delete().eq('event_type', type).eq('resource_id', resourceId).eq('recipient_email', smsRecipient);
+            }
+          }
+        }
       }
     }
 

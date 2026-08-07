@@ -447,14 +447,15 @@ export default function HostDashboardScreen() {
           <>
             {dashboardData.properties.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.siteSwitcher}>
-                {dashboardData.properties.map((property) => (
+                {dashboardData.properties.map((property, index) => (
                   <Pressable
+                    accessibilityLabel={`Select Site ${index + 1}`}
                     accessibilityRole="button"
                     key={`site-${property.id}`}
                     onPress={() => void selectActiveProperty(property.id)}
                     style={[styles.siteSwitchButton, selectedProperty?.id === property.id && styles.siteSwitchButtonSelected]}
                   >
-                    <Text numberOfLines={1} style={[styles.siteSwitchText, selectedProperty?.id === property.id && styles.siteSwitchTextSelected]}>{property.name}</Text>
+                    <Text numberOfLines={1} style={[styles.siteSwitchText, selectedProperty?.id === property.id && styles.siteSwitchTextSelected]}>Site {index + 1}</Text>
                     <SiteStatusBadge compact property={property} payoutReady={payoutReady} />
                   </Pressable>
                 ))}
@@ -508,7 +509,7 @@ export default function HostDashboardScreen() {
                   icon={'\u{1F4C5}'}
                   label="Reservations"
                   detail="View upcoming visits, completed visits, and your site schedule."
-                  imageSource={require('../../assets/images/host-reservations-icon.jpg')}
+                  imageSource={require('../../assets/images/host-reservations-icon.png')}
                   hasUnread={unreadReservationPropertyIds.includes(property.id)}
                   pulseForUnread
                   onPress={() => void openReservations(property)}
@@ -517,7 +518,7 @@ export default function HostDashboardScreen() {
                   icon={'\u{1F4AC}'}
                   label="Messages"
                   detail="Communicate with guests"
-                  imageSource={require('../../assets/images/host-messages-icon.jpg')}
+                  imageSource={require('../../assets/images/host-messages-icon.png')}
                   hasUnread={hasUnreadGuestMessages}
                   onPress={() => router.push(`/host-messages?propertyId=${property.id}` as never)}
                 />
@@ -525,21 +526,21 @@ export default function HostDashboardScreen() {
                   icon={'\u{1F4CC}'}
                   label="Guest Welcome Message"
                   detail="Automatically send your saved message after a reservation is confirmed."
-                  imageSource={require('../../assets/images/host-welcome-message-icon.jpg')}
+                  imageSource={require('../../assets/images/host-welcome-message-icon.png')}
                   onPress={() => router.push(`/host-welcome-message?propertyId=${property.id}&propertyName=${encodeURIComponent(property.name)}` as never)}
                 />
                 <PropertyTool
                   icon={'\u{2B50}'}
                   label="Site Reviews"
                   detail="Read guest feedback about this private space."
-                  imageSource={require('../../assets/images/host-site-reviews-icon.jpg')}
+                  imageSource={require('../../assets/images/host-site-reviews-icon.png')}
                   onPress={() => router.push(`/host-reviews?propertyId=${property.id}&propertyName=${encodeURIComponent(property.name)}` as never)}
                 />
                 <PropertyTool
                   icon={'\u{1F465}'}
                   label="Guest Reviews"
                   detail="Review completed guests and view feedback shared by other hosts."
-                  imageSource={require('../../assets/images/host-guest-reviews-icon.jpg')}
+                  imageSource={require('../../assets/images/host-guest-reviews-icon.png')}
                   onPress={() => router.push(`/host-reviews?propertyId=${property.id}&propertyName=${encodeURIComponent(property.name)}&view=guest_records` as never)}
                 />
               </View>

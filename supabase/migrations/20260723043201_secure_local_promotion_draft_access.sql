@@ -13,4 +13,4 @@ alter table public.local_promotions
   check (
     (starts_at is null and ends_at is null)
     or (starts_at is not null and ends_at is not null and ends_at > starts_at)
-  );
+  );;

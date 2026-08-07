@@ -36,9 +36,6 @@ create index local_promotions_host_created_index
 create index local_promotions_property_status_index
   on public.local_promotions (property_id, status, created_at desc);
 
--- This table is intentionally private. A host gets only the aggregate counts
--- stored on local_promotions, never the identity of a member who received,
--- viewed, or opened a promotion.
 create table public.local_promotion_deliveries (
   id uuid primary key default gen_random_uuid(),
   promotion_id uuid not null references public.local_promotions(id) on delete cascade,
@@ -102,9 +99,7 @@ begin
     raise exception 'Promotion messages must be between 1 and 280 characters';
   end if;
 
-  -- Baseline automatic screen. The payment flow will run a fuller moderation
-  -- check before it can create a checkout session or deliver a promotion.
-  if lower(normalized_message) ~ '(https?://|www\\.|venmo|cashapp|paypal|wire transfer|text me|call me)' then
+  if lower(normalized_message) ~ '(https?://|www\.|venmo|cashapp|paypal|wire transfer|text me|call me)' then
     raise exception 'Please remove outside payment or contact requests from this promotion';
   end if;
 
@@ -130,4 +125,4 @@ end;
 $$;
 
 revoke all on function public.create_local_promotion_draft(uuid, text) from public;
-grant execute on function public.create_local_promotion_draft(uuid, text) to authenticated;
+grant execute on function public.create_local_promotion_draft(uuid, text) to authenticated;;

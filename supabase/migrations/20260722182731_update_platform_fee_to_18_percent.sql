@@ -64,7 +64,7 @@ begin
       trim(to_char(created_offer.discount_percent, 'FM999990.00')),
       property_name,
       to_char(created_offer.expires_at, 'FMMonth FMDD, YYYY'),
-      case when created_offer.note is null then '' else E'\\n\\nNote from your host: ' || created_offer.note end
+      case when created_offer.note is null then '' else E'\n\nNote from your host: ' || created_offer.note end
     )
   );
 
@@ -73,4 +73,4 @@ end;
 $$;
 
 revoke all on function public.issue_resolution_discount(uuid, uuid, numeric, date, text) from public;
-grant execute on function public.issue_resolution_discount(uuid, uuid, numeric, date, text) to authenticated;
+grant execute on function public.issue_resolution_discount(uuid, uuid, numeric, date, text) to authenticated;;

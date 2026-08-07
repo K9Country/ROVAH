@@ -108,7 +108,7 @@ Deno.serve(async (req) => {
     const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'full', timeZone: 'America/New_York' }).format(new Date(booking.start_at));
     const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
     const guestName = guest?.full_name?.trim() || 'A ROVAH member';
-    const message = `ROVAH: Upcoming reservation at ${property.name}. ${guestName} is booked for ${date}, ${time.format(new Date(booking.start_at))}–${time.format(new Date(booking.end_at))} ET.`;
+    const message = `ROVAH: Upcoming reservation at ${property.name}. ${guestName} is booked for ${date}, ${time.format(new Date(booking.start_at))}–${time.format(new Date(booking.end_at))} ET. Reply STOP to opt out or HELP for help.`;
     const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`, {
       method: 'POST',
       headers: {

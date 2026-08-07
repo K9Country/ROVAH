@@ -217,10 +217,12 @@ export default function HostOnboardingScreen() {
   const uploadProfilePhoto = async () => {
     if (!session?.user.id || isUploadingProfilePhoto) return;
 
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('Photo permission needed', 'Allow photo access to upload the host photo.');
-      return;
+    if (Platform.OS !== 'web') {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Photo permission needed', 'Allow photo access to upload the host photo.');
+        return;
+      }
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -234,7 +236,7 @@ export default function HostOnboardingScreen() {
     try {
       setIsUploadingProfilePhoto(true);
       const asset = result.assets[0];
-      const upload = await prepareImageUpload(asset, { maxDimension: 768, compress: 0.78 });
+      const upload = await prepareImageUpload(asset, { maxDimension: 768, compress: 0.78, useSourceFileOnWeb: true });
       const path = `${session.user.id}/host-photo-${Date.now()}.${upload.extension}`;
 
       const { error: uploadError } = await supabase.storage
@@ -343,19 +345,6 @@ export default function HostOnboardingScreen() {
         Alert.alert('Unable to update account name', authUpdateError.message);
         return;
       }
-
-      void supabase.functions
-        .invoke('notify-app-email', {
-          body: { type: 'host_profile_created', resourceId: session.user.id },
-        })
-        .then(({ error: notificationError }) => {
-          if (notificationError) {
-            console.warn('Host profile notification email was not sent:', notificationError.message);
-          }
-        })
-        .catch((notificationError) => {
-          console.warn('Host profile notification email was not sent:', notificationError);
-        });
 
       router.replace('/host-dashboard');
     } catch {
