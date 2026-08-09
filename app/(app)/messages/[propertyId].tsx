@@ -200,7 +200,7 @@ export default function PropertyMessageThreadScreen() {
         const { data: existing, error: existingError } = await supabase
           .from('property_conversations')
           .select('*')
-          .eq('host_id', activeProperty.host_id)
+          .eq('property_id', propertyId)
           .eq('guest_id', activeUser.id)
           .maybeSingle();
         if (existingError) {
@@ -227,7 +227,7 @@ export default function PropertyMessageThreadScreen() {
             const { data: retried, error: retryError } = await supabase
               .from('property_conversations')
               .select('*')
-              .eq('host_id', activeProperty.host_id)
+              .eq('property_id', propertyId)
               .eq('guest_id', activeUser.id)
               .maybeSingle();
             if (retryError) {

@@ -262,7 +262,7 @@ export default function HostReservationsScreen() {
       const { data: existingConversation, error: existingError } = await supabase
         .from('property_conversations')
         .select('id')
-        .eq('host_id', session.user.id)
+        .eq('property_id', booking.property_id)
         .eq('guest_id', booking.guest_id)
         .maybeSingle();
       if (existingError) throw existingError;
