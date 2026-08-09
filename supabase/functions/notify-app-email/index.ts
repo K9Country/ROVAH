@@ -103,7 +103,6 @@ Deno.serve(async (req) => {
         : `<p><strong>Payment:</strong> ${booking.payment_status === 'paid' ? 'Paid' : 'Scheduled for collection one hour before the visit begins.'}</p>`;
       const guestReservationUrl = `${appUrl}/reservations?bookingId=${encodeURIComponent(booking.id)}`;
       const hostReservationUrl = `${appUrl}/host-reservations?propertyId=${encodeURIComponent(property.id)}&bookingId=${encodeURIComponent(booking.id)}`;
-      const adminReservationUrl = `${appUrl}/admin?bookingId=${encodeURIComponent(booking.id)}`;
       const title = isSubscriptionPurchase ? 'Your subscription purchase is confirmed' : 'Your reservation is confirmed';
       if (guestResult.user?.email) recipients.push({
         email: guestResult.user.email,
@@ -114,11 +113,6 @@ Deno.serve(async (req) => {
         email: hostResult.user.email,
         subject: `${isSubscriptionPurchase ? 'Subscription purchased' : 'New reservation'}: ${property.name || 'your ROVAH site'}`,
         html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>${isSubscriptionPurchase ? 'A guest purchased a subscription' : 'You have a new reservation'}</h1>${visitDetails}${subscriptionDetails}${actionLink(hostReservationUrl, 'View in ROVAH')}${facebookLink}</div>`,
-      });
-      recipients.push({
-        email: administratorEmail,
-        subject: `${isSubscriptionPurchase ? 'New ROVAH subscription purchase' : 'New ROVAH reservation'}: ${property.name || 'private space'}`,
-        html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>${isSubscriptionPurchase ? 'Subscription purchase recorded' : 'New reservation recorded'}</h1>${visitDetails}${subscriptionDetails}${actionLink(adminReservationUrl, 'Open ROVAH administration')}</div>`,
       });
     }
 
