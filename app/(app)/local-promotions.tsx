@@ -71,6 +71,14 @@ export default function LocalPromotionsScreen() {
     [properties, selectedPropertyId]
   );
 
+  // Promotion Center is a host tool, but every audience, purchase, and result
+  // belongs to one private space. Keep the selected site's history isolated so
+  // a host never mistakes another site's performance for this site's campaign.
+  const selectedSitePromotions = useMemo(
+    () => promotions.filter((promotion) => promotion.property_id === selectedPropertyId),
+    [promotions, selectedPropertyId]
+  );
+
   const promotionCooldown = useMemo(() => {
     if (!selectedPropertyId) return null;
     const currentPromotion = promotions.find((promotion) => {
@@ -96,8 +104,8 @@ export default function LocalPromotionsScreen() {
   // state for checkout and cooldown handling, but never show unsent records
   // alongside results that hosts use to judge campaign performance.
   const performancePromotions = useMemo(
-    () => promotions.filter((promotion) => ['active', 'expired'].includes(promotion.status)),
-    [promotions]
+    () => selectedSitePromotions.filter((promotion) => ['active', 'expired'].includes(promotion.status)),
+    [selectedSitePromotions]
   );
 
   const load = useCallback(async () => {
@@ -351,7 +359,7 @@ export default function LocalPromotionsScreen() {
     <View style={styles.currentResultsCard}>
       <Text style={styles.currentResultsEyebrow}>{currentPromotion ? 'CURRENT PROMOTION RESULTS' : 'YOUR 50-MILE NEW GUEST OPPORTUNITY'}</Text>
       {currentPromotion ? <>
-        <Text style={styles.currentResultsTitle}>Your promotion is reaching new local guests</Text>
+        <Text style={styles.currentResultsTitle}>{selectedProperty ? `${selectedProperty.name} is reaching new local guests` : 'Your promotion is reaching new local guests'}</Text>
         <View style={styles.resultsRow}><Result label="New guests" value={currentPromotion.eligible_member_count} /><Result label="Delivered" value={currentPromotion.delivered_count} /><Result label="Views" value={currentPromotion.viewed_count} /><Result label="Opens" value={currentPromotion.property_open_count} /></View>
         <Text style={styles.currentResultsText}>Results continue until {new Date(currentPromotion.ends_at!).toLocaleString()}.</Text>
       </> : <>
@@ -359,8 +367,8 @@ export default function LocalPromotionsScreen() {
         <Text style={styles.currentResultsText}>This count includes eligible members within 50 miles who have not followed this site or made a confirmed reservation here.</Text>
       </>}
     </View>
-    <Text style={styles.historyHeading}>Promotion Performance</Text>
-    {performancePromotions.length === 0 ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>No sent promotions yet</Text><Text style={styles.emptyText}>After a promotion reaches local members, its delivery and engagement results will appear here.</Text></View> : performancePromotions.map((promotion) => <PromotionHistoryCard key={promotion.id} promotion={promotion} />)}
+    <Text style={styles.historyHeading}>{selectedProperty ? `${selectedProperty.name} Promotion Performance` : 'Promotion Performance'}</Text>
+    {performancePromotions.length === 0 ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>No sent promotions for this site yet</Text><Text style={styles.emptyText}>After this site reaches local members, its delivery and engagement results will appear here.</Text></View> : performancePromotions.map((promotion) => <PromotionHistoryCard key={promotion.id} promotion={promotion} />)}
     <HostPageGuide title="How to use Promotion Center" intro="Use this page to send one short message to new local dog owners near your site." steps={[{ title: 'Choose the site', text: 'Tap the site you want to promote. The green box tells you how many new local guests are within 50 miles.' }, { title: 'Write and check your message', text: 'Pick a sample or write your own message. Add a photo if you want. Tap Preview Promotion before paying.' }, { title: 'Pay and send', text: 'Tap Buy It — $2. After Stripe confirms payment, ROVAH sends the promotion. You are not charged when there are no eligible guests.' }, { title: 'Read your results', text: 'New guests is the starting audience. Delivered shows messages sent. Views and Opens show what guests did during the seven-day promotion.' }]} />
   </ScrollView></SafeAreaView>;
 }
