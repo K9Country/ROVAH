@@ -68,7 +68,7 @@ type PropertyReviewDetails = {
 type MemberAddressAudit = { member_id: string; member_name: string; address_line1: string | null; address_line2: string | null; city: string | null; state: string | null; postal_code: string | null; distance_miles: number | null; inside_50_miles: boolean | null; connected_to_site: boolean; local_promotions_enabled: boolean };
 
 const amenityLabels: Record<string, string> = {
-  water: 'Water bowl', shade: 'Shade', picnic_table: 'Picnic table', restroom: 'Restroom', parking: 'Parking', tennis_ball: 'Tennis ball', frisbee: 'Frisbee', agility_equipment: 'Agility equipment', swimming_pool: 'Swimming pool', agility_course: 'Agility course', hiking_trails: 'Hiking trails', lake_access: 'Lake access', poop_bags: '💩 Poop bags', wheelchair_accessible: 'Wheelchair accessible',
+  water: 'Water bowl', shade: 'Shade', picnic_table: 'Picnic table', restroom: 'Restroom', parking: 'Parking', tennis_ball: 'Tennis ball', frisbee: 'Frisbee', agility_equipment: 'Agility equipment', swimming_pool: 'Swimming pool', agility_course: 'Agility course', hiking_trails: 'Hiking trails', lake_access: 'Lake access', poop_bags: '💩 Poop bags', trash_can: 'Trash can', wheelchair_accessible: 'Wheelchair accessible',
 };
 
 export default function AdministratorScreen() {

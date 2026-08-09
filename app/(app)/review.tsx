@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../../constants/theme';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../services/auth-context';
-import type { BookingReview, ReviewDirection } from '../../types/review';
+import type { BookingReview, ExposureAnswer, ReviewDirection } from '../../types/review';
 
 type ReviewBooking = {
   id: string;
@@ -17,6 +17,7 @@ type ReviewBooking = {
   properties: { host_id: string; name: string; city: string; state: string } | null;
 };
 type BinaryAnswer = 'yes' | 'no';
+type GuestExposureAnswer = Exclude<ExposureAnswer, 'not_listed'>;
 
 function getSaveErrorMessage(error: unknown) {
   const message = error instanceof Error
@@ -43,6 +44,9 @@ export default function ReviewScreen() {
   const [cleanliness, setCleanliness] = useState<BinaryAnswer | null>(null);
   const [matchesListing, setMatchesListing] = useState<BinaryAnswer | null>(null);
   const [wouldBookAgain, setWouldBookAgain] = useState<BinaryAnswer | null>(null);
+  const [otherDogsExposure, setOtherDogsExposure] = useState<GuestExposureAnswer | null>(null);
+  const [otherPeopleExposure, setOtherPeopleExposure] = useState<GuestExposureAnswer | null>(null);
+  const [otherAnimalsExposure, setOtherAnimalsExposure] = useState<GuestExposureAnswer | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isReviewSaved, setIsReviewSaved] = useState(false);
@@ -100,8 +104,8 @@ export default function ReviewScreen() {
       setSaveError('Choose one to five stars before sharing your review.');
       return;
     }
-    if (!isHostReview && (!cleanliness || !matchesListing || !fenceSecurity || !wouldBookAgain)) {
-      setSaveError('Please choose Yes or No for each site review question before sharing.');
+    if (!isHostReview && (!cleanliness || !matchesListing || !fenceSecurity || !wouldBookAgain || !otherDogsExposure || !otherPeopleExposure || !otherAnimalsExposure)) {
+      setSaveError('Please answer each site review question before sharing.');
       return;
     }
     try {
@@ -119,6 +123,9 @@ export default function ReviewScreen() {
         cleanliness: isHostReview ? 'not_sure' : cleanliness,
         property_matches_listing: isHostReview ? null : matchesListing,
         would_book_again: isHostReview ? null : wouldBookAgain,
+        other_dogs_exposure: isHostReview ? 'not_listed' : otherDogsExposure,
+        other_people_exposure: isHostReview ? 'not_listed' : otherPeopleExposure,
+        other_animals_exposure: isHostReview ? 'not_listed' : otherAnimalsExposure,
         nearby_distractions: [],
         unexpected_encounters: '',
         photo_urls: [],
@@ -175,6 +182,13 @@ export default function ReviewScreen() {
               <YesNoPicker value={fenceSecurity} onChange={setFenceSecurity} />
               <Text style={styles.label}>Would you book this location again?</Text>
               <YesNoPicker value={wouldBookAgain} onChange={setWouldBookAgain} />
+              <Text style={styles.reviewSubheading}>What did you experience during this visit?</Text>
+              <Text style={styles.label}>Other dogs seen or heard from the private space</Text>
+              <ExposurePicker value={otherDogsExposure} onChange={setOtherDogsExposure} />
+              <Text style={styles.label}>Other people seen or heard from the private space</Text>
+              <ExposurePicker value={otherPeopleExposure} onChange={setOtherPeopleExposure} />
+              <Text style={styles.label}>Other domestic animals seen or heard from the private space</Text>
+              <ExposurePicker value={otherAnimalsExposure} onChange={setOtherAnimalsExposure} />
             </>
           ) : null}
 
@@ -206,6 +220,10 @@ function YesNoPicker({ value, onChange }: { value: BinaryAnswer | null; onChange
   return <View style={styles.choiceRow}>{(['yes', 'no'] as const).map((option) => <Pressable accessibilityRole="button" key={option} onPress={() => onChange(option)} style={[styles.choice, value === option && styles.choiceSelected]}><Text style={[styles.choiceText, value === option && styles.choiceTextSelected]}>{option === 'yes' ? 'Yes' : 'No'}</Text></Pressable>)}</View>;
 }
 
+function ExposurePicker({ value, onChange }: { value: GuestExposureAnswer | null; onChange: (value: GuestExposureAnswer) => void }) {
+  return <View style={styles.choiceRow}>{(['rarely', 'sometimes', 'often'] as const).map((option) => <Pressable accessibilityRole="button" key={option} onPress={() => onChange(option)} style={[styles.choice, value === option && styles.choiceSelected]}><Text style={[styles.choiceText, value === option && styles.choiceTextSelected]}>{option.charAt(0).toUpperCase() + option.slice(1)}</Text></Pressable>)}</View>;
+}
+
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.cream },
   container: { padding: 20, paddingBottom: 44 },
@@ -218,6 +236,7 @@ const styles = StyleSheet.create({
   description: { color: colors.muted, fontSize: 16, lineHeight: 23, marginTop: 8 },
   card: { backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 20, borderWidth: 1, marginTop: 18, padding: 18 },
   label: { color: colors.forest, fontSize: 15, fontWeight: '800', marginBottom: 9, marginTop: 18 },
+  reviewSubheading: { borderTopColor: colors.border, borderTopWidth: 1, color: colors.brown, fontSize: 16, fontWeight: '900', marginTop: 25, paddingTop: 22 },
   stars: { flexDirection: 'row', gap: 8 },
   starButton: { alignItems: 'center', backgroundColor: colors.cream, borderColor: colors.border, borderRadius: 12, borderWidth: 1, height: 42, justifyContent: 'center', width: 42 },
   starButtonActive: { backgroundColor: colors.forest, borderColor: colors.forest },

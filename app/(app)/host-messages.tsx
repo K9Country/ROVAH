@@ -267,7 +267,7 @@ export default function HostMessagesScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.cream },
-  container: { flexGrow: 1, padding: 20 },
+  container: { flexGrow: 1, padding: 20, paddingBottom: 96 },
   centered: { alignItems: 'center', flex: 1, justifyContent: 'center' },
   backButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   backButtonText: { color: colors.forest, fontSize: 16, fontWeight: '800' },

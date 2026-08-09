@@ -13,3 +13,34 @@ body {
 #root {
   min-height: 100dvh;
 }
+
+/* Keep the mobile-first application exactly as designed on phones. On larger
+   screens, present it in a comfortably wider, phone-inspired reading frame so
+   individual pages and photos do not expand across the whole monitor. */
+@media screen and (min-width: 760px) {
+  html,
+  body {
+    background:
+      linear-gradient(
+        90deg,
+        #173f27 0,
+        #173f27 calc(50% - 372px),
+        #9a642d calc(50% - 372px),
+        #9a642d calc(50% - 364px),
+        #f6f0e4 calc(50% - 364px),
+        #f6f0e4 calc(50% + 364px),
+        #9a642d calc(50% + 364px),
+        #9a642d calc(50% + 372px),
+        #173f27 calc(50% + 372px),
+        #173f27 100%
+      );
+  }
+
+  #root {
+    background: #f6f0e4;
+    box-shadow: 0 0 36px rgba(13, 39, 24, 0.28);
+    margin: 0 auto;
+    max-width: 720px;
+    min-height: 100dvh;
+  }
+}

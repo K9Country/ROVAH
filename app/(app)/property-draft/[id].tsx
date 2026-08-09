@@ -33,20 +33,21 @@ import type {
 } from '../../../types/property';
 
 const amenityOptions = [
-  { code: 'water', label: 'Water bowl', icon: 'Water' },
-  { code: 'shade', label: 'Shade', icon: 'Tree' },
-  { code: 'picnic_table', label: 'Picnic table', icon: 'Table' },
-  { code: 'restroom', label: 'Restroom', icon: 'Restroom' },
-  { code: 'parking', label: 'Parking', icon: 'Parking' },
-  { code: 'tennis_ball', label: 'Tennis ball', icon: 'Ball' },
-  { code: 'frisbee', label: 'Frisbee', icon: 'Disc' },
-  { code: 'agility_equipment', label: 'Agility equipment', icon: 'Jump' },
-  { code: 'swimming_pool', label: 'Swimming pool', icon: 'Pool' },
-  { code: 'agility_course', label: 'Agility course', icon: 'Course' },
-  { code: 'hiking_trails', label: 'Hiking trails', icon: 'Trail' },
-  { code: 'lake_access', label: 'Lake access', icon: 'Lake' },
-  { code: 'poop_bags', label: 'Poop bags', icon: '💩' },
-  { code: 'wheelchair_accessible', label: 'Wheelchair accessible', icon: 'Access' },
+  { code: 'water', label: 'Water bowl' },
+  { code: 'shade', label: 'Shade' },
+  { code: 'picnic_table', label: 'Picnic table' },
+  { code: 'restroom', label: 'Restroom' },
+  { code: 'parking', label: 'Parking' },
+  { code: 'tennis_ball', label: 'Tennis ball' },
+  { code: 'frisbee', label: 'Frisbee' },
+  { code: 'agility_equipment', label: 'Agility equipment' },
+  { code: 'swimming_pool', label: 'Swimming pool' },
+  { code: 'agility_course', label: 'Agility course' },
+  { code: 'hiking_trails', label: 'Hiking trails' },
+  { code: 'lake_access', label: 'Lake access' },
+  { code: 'poop_bags', label: 'Poop bags' },
+  { code: 'trash_can', label: 'Trash can' },
+  { code: 'wheelchair_accessible', label: 'Wheelchair accessible' },
 ] as const;
 
 const dayNames = [
@@ -88,6 +89,20 @@ type PropertyBasicsDraft = {
   isFullyFenced: boolean;
   fenceHeightFeet: string;
   timeZone: PropertyTimeZone;
+};
+
+type SearchDetailsDraft = {
+  maxDogsPerBooking: string;
+  hasLighting: boolean;
+  isPesticideFree: boolean;
+  hasRainShelter: boolean;
+};
+
+const emptySearchDetails: SearchDetailsDraft = {
+  maxDogsPerBooking: '',
+  hasLighting: false,
+  isPesticideFree: false,
+  hasRainShelter: false,
 };
 
 const SITE_PHOTO_MAX_DIMENSION = 2048;
@@ -168,6 +183,8 @@ export default function PropertyDraftScreen() {
     availability_notes: '',
   });
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
+  const [isSavingAmenities, setIsSavingAmenities] = useState(false);
+  const [searchDetails, setSearchDetails] = useState<SearchDetailsDraft>(emptySearchDetails);
   const [schedule, setSchedule] = useState<DaySchedule[]>(defaultSchedule);
   const [availabilityRanges, setAvailabilityRanges] = useState<PropertyAvailability[]>([]);
   const [templateStartTime, setTemplateStartTime] = useState('08:00');
@@ -203,11 +220,12 @@ export default function PropertyDraftScreen() {
 
     setIsLoading(true);
 
-    const [propertyResult, detailsResult, amenitiesResult, availabilityResult, imagesResult, dateAvailabilityResult] =
+    const [propertyResult, detailsResult, amenitiesResult, searchDetailsResult, availabilityResult, imagesResult, dateAvailabilityResult] =
       await Promise.all([
         supabase.from('properties').select('*').eq('id', id).eq('host_id', session.user.id).maybeSingle(),
         supabase.from('property_draft_details').select('*').eq('property_id', id).maybeSingle(),
         supabase.from('property_amenities').select('amenity_code').eq('property_id', id),
+        supabase.from('property_search_details').select('*').eq('property_id', id).maybeSingle(),
         supabase.from('property_availability').select('day_of_week, start_time, end_time, starts_on, ends_on').eq('property_id', id),
         supabase.from('property_images').select('*').eq('property_id', id).order('display_order'),
         supabase.from('property_date_availability').select('*').eq('property_id', id).order('availability_date'),
@@ -217,6 +235,7 @@ export default function PropertyDraftScreen() {
       propertyResult.error,
       detailsResult.error,
       amenitiesResult.error,
+      searchDetailsResult.error,
       availabilityResult.error,
       imagesResult.error,
       dateAvailabilityResult.error,
@@ -233,6 +252,17 @@ export default function PropertyDraftScreen() {
     setPropertyBasics(loadedProperty ? propertyBasicsFrom(loadedProperty) : null);
     if (detailsResult.data) setDetails(detailsResult.data as PropertyDraftDetails);
     setSelectedAmenities((amenitiesResult.data ?? []).map((item) => item.amenity_code));
+    if (searchDetailsResult.data) {
+      const savedSearchDetails = searchDetailsResult.data;
+      setSearchDetails({
+        maxDogsPerBooking: savedSearchDetails.max_dogs_per_booking === null ? '' : String(savedSearchDetails.max_dogs_per_booking),
+        hasLighting: savedSearchDetails.has_lighting,
+        isPesticideFree: savedSearchDetails.is_pesticide_free,
+        hasRainShelter: savedSearchDetails.has_rain_shelter,
+      });
+    } else {
+      setSearchDetails(emptySearchDetails);
+    }
     setDateAvailability((dateAvailabilityResult.data ?? []) as DateAvailabilityOverride[]);
     const savedAvailability = (availabilityResult.data ?? []) as PropertyAvailability[];
     setAvailabilityRanges(savedAvailability);
@@ -473,6 +503,68 @@ export default function PropertyDraftScreen() {
     setHasUnsavedChanges(true);
   };
 
+  const updateSearchDetails = <Key extends keyof SearchDetailsDraft>(
+    key: Key,
+    value: SearchDetailsDraft[Key]
+  ) => {
+    setSearchDetails((current) => ({ ...current, [key]: value }));
+    setHasUnsavedChanges(true);
+  };
+
+  const persistAmenities = async () => {
+    if (!id) throw new Error('Your private space could not be identified. Please refresh and try again.');
+
+    const { data: savedAmenities, error: savedAmenitiesError } = await supabase
+      .from('property_amenities')
+      .select('amenity_code')
+      .eq('property_id', id);
+    if (savedAmenitiesError) throw savedAmenitiesError;
+
+    const savedCodes = new Set((savedAmenities ?? []).map((amenity) => amenity.amenity_code));
+    const selectedCodes = new Set(selectedAmenities);
+    const codesToAdd = selectedAmenities.filter((code) => !savedCodes.has(code));
+    const codesToRemove = [...savedCodes].filter((code) => !selectedCodes.has(code));
+
+    if (codesToAdd.length > 0) {
+      const { error: amenitiesInsertError } = await supabase
+        .from('property_amenities')
+        .insert(codesToAdd.map((amenity_code) => ({ property_id: id, amenity_code })));
+      if (amenitiesInsertError) throw amenitiesInsertError;
+    }
+
+    if (codesToRemove.length > 0) {
+      const { error: amenitiesDeleteError } = await supabase
+        .from('property_amenities')
+        .delete()
+        .eq('property_id', id)
+        .in('amenity_code', codesToRemove);
+      if (amenitiesDeleteError) throw amenitiesDeleteError;
+    }
+
+    const { data: verifiedAmenities, error: verifiedAmenitiesError } = await supabase
+      .from('property_amenities')
+      .select('amenity_code')
+      .eq('property_id', id);
+    if (verifiedAmenitiesError) throw verifiedAmenitiesError;
+
+    const verifiedCodes = new Set((verifiedAmenities ?? []).map((amenity) => amenity.amenity_code));
+    if (verifiedCodes.size !== selectedCodes.size || [...selectedCodes].some((code) => !verifiedCodes.has(code))) {
+      throw new Error('Amenities could not be confirmed. Please try again.');
+    }
+  };
+
+  const saveAmenities = async () => {
+    try {
+      setIsSavingAmenities(true);
+      await persistAmenities();
+      Alert.alert('Amenities saved', 'Your selected amenities are ready to display to guests.');
+    } catch (error) {
+      Alert.alert('Unable to save amenities', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setIsSavingAmenities(false);
+    }
+  };
+
   const toggleScheduleDaySelection = (day: number) => {
     setSelectedScheduleDays((current) =>
       current.includes(day)
@@ -661,6 +753,9 @@ export default function PropertyDraftScreen() {
     const hourlyRate = Number(propertyBasics.pricePerHour);
     const acreage = propertyBasics.acreage.trim() ? Number(propertyBasics.acreage) : null;
     const fenceHeight = propertyBasics.fenceHeightFeet.trim() ? Number(propertyBasics.fenceHeightFeet) : null;
+    const maxDogsPerBooking = searchDetails.maxDogsPerBooking.trim()
+      ? Number(searchDetails.maxDogsPerBooking)
+      : null;
     const openDays = scheduleToSave.filter((day) => day.enabled);
     const availabilityToPersist = availabilityRanges.length > 0 ? availabilityRanges : openDays;
     const invalidDay = openDays.find(
@@ -671,6 +766,11 @@ export default function PropertyDraftScreen() {
     );
     if (propertyBasics.name.trim().length < 3 || propertyBasics.shortDescription.trim().length < 20 || !propertyBasics.siteAddress.trim() || !propertyBasics.city.trim() || propertyBasics.state.trim().length !== 2 || !propertyBasics.postalCode.trim() || !propertyBasics.timeZone || !Number.isFinite(hourlyRate) || hourlyRate <= 0 || acreage === null || !Number.isFinite(acreage) || acreage < 0 || (propertyBasics.isFullyFenced && (fenceHeight === null || !Number.isFinite(fenceHeight) || fenceHeight <= 0))) {
       Alert.alert('Complete property basics', 'Add a property name, description, full address, a valid hourly rate, and valid acreage or fence details before saving.');
+      return false;
+    }
+
+    if (maxDogsPerBooking !== null && (!Number.isInteger(maxDogsPerBooking) || maxDogsPerBooking < 1 || maxDogsPerBooking > 20)) {
+      Alert.alert('Check dog capacity', 'Enter a whole number from 1 through 20, or leave this optional field blank.');
       return false;
     }
 
@@ -720,18 +820,22 @@ export default function PropertyDraftScreen() {
       );
       if (detailsError) throw detailsError;
 
-      const { error: amenitiesDeleteError } = await supabase
-        .from('property_amenities')
-        .delete()
-        .eq('property_id', id);
-      if (amenitiesDeleteError) throw amenitiesDeleteError;
-
-      if (selectedAmenities.length > 0) {
-        const { error: amenitiesInsertError } = await supabase.from('property_amenities').insert(
-          selectedAmenities.map((amenity_code) => ({ property_id: id, amenity_code }))
+      const { error: searchDetailsError } = await supabase
+        .from('property_search_details')
+        .upsert(
+          {
+            property_id: id,
+            max_dogs_per_booking: maxDogsPerBooking,
+            has_lighting: searchDetails.hasLighting,
+            is_pesticide_free: searchDetails.isPesticideFree,
+            has_rain_shelter: searchDetails.hasRainShelter,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'property_id' }
         );
-        if (amenitiesInsertError) throw amenitiesInsertError;
-      }
+      if (searchDetailsError) throw searchDetailsError;
+
+      await persistAmenities();
 
       if (seasonalRange) {
         const { error: seasonalReplaceError } = await supabase.rpc('replace_property_seasonal_availability', {
@@ -1052,7 +1156,6 @@ export default function PropertyDraftScreen() {
                     onPress={() => toggleAmenity(amenity.code)}
                     style={[styles.amenity, selected && styles.amenitySelected]}
                   >
-                    <Text style={styles.amenityIcon}>{amenity.icon}</Text>
                     <Text style={[styles.amenityText, selected && styles.amenityTextSelected]}>
                       {amenity.label}
                     </Text>
@@ -1060,6 +1163,37 @@ export default function PropertyDraftScreen() {
                 );
               })}
             </View>
+            <Pressable accessibilityRole="button" disabled={isSavingAmenities} onPress={() => void saveAmenities()} style={[styles.saveAmenitiesButton, isSavingAmenities && styles.disabled]}>
+              {isSavingAmenities ? <ActivityIndicator color={colors.warmWhite} /> : <Text style={styles.saveAmenitiesButtonText}>Save amenities</Text>}
+            </Pressable>
+          </Section>
+
+          <Section title="Search Details" subtitle="Optional factual details help guests find a private space that fits their needs." icon="Search">
+            <DraftField
+              keyboardType="number-pad"
+              label="Maximum dogs per reservation"
+              value={searchDetails.maxDogsPerBooking}
+              onChangeText={(value) => updateSearchDetails('maxDogsPerBooking', value.replace(/[^0-9]/g, ''))}
+              placeholder="Example: 2"
+            />
+            <SearchDetailToggle
+              label="Lighting for evening visits"
+              detail="Select only if the private space has usable lighting after dark."
+              value={searchDetails.hasLighting}
+              onValueChange={(value) => updateSearchDetails('hasLighting', value)}
+            />
+            <SearchDetailToggle
+              label="Pesticide-free space"
+              detail="Select only if pesticides are not used in the guest area."
+              value={searchDetails.isPesticideFree}
+              onValueChange={(value) => updateSearchDetails('isPesticideFree', value)}
+            />
+            <SearchDetailToggle
+              label="Rain or sun shelter"
+              detail="Select if guests can use a covered area for weather protection."
+              value={searchDetails.hasRainShelter}
+              onValueChange={(value) => updateSearchDetails('hasRainShelter', value)}
+            />
           </Section>
 
           <Section
@@ -1576,6 +1710,24 @@ export default function PropertyDraftScreen() {
   );
 }
 
+function SearchDetailToggle({ label, detail, value, onValueChange }: { label: string; detail: string; value: boolean; onValueChange: (value: boolean) => void }) {
+  return (
+    <View style={styles.searchDetailToggle}>
+      <View style={styles.searchDetailToggleCopy}>
+        <Text style={styles.searchDetailLabel}>{label}</Text>
+        <Text style={styles.searchDetailHint}>{detail}</Text>
+      </View>
+      <Switch
+        accessibilityLabel={label}
+        onValueChange={onValueChange}
+        thumbColor="#FFFDF8"
+        trackColor={{ false: '#B8B3A8', true: '#6E996E' }}
+        value={value}
+      />
+    </View>
+  );
+}
+
 function Section({ title, subtitle, children, requiredForReview = false }: { title: string; subtitle: string; icon: string; children: React.ReactNode; requiredForReview?: boolean }) {
   return <View style={styles.section}><Text style={styles.sectionTitle}>{title}</Text>{requiredForReview ? <Text style={styles.sectionRequiredText}>Required to submit for review</Text> : null}<Text style={styles.sectionSubtitle}>{subtitle}</Text><View style={styles.sectionContent}>{children}</View></View>;
 }
@@ -1610,7 +1762,7 @@ function LoadingState({ message, actionLabel, onAction }: { message: string; act
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.cream },
   flex: { flex: 1 },
-  container: { padding: 20, paddingBottom: 42 },
+  container: { padding: 20, paddingBottom: 96 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 28 },
   loadingText: { color: colors.forest, fontSize: 18, fontWeight: '800', textAlign: 'center' },
   backButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
@@ -1655,6 +1807,10 @@ const styles = StyleSheet.create({
   propertyToggleCopy: { flex: 1, paddingRight: 14 },
   propertyToggleTitle: { color: colors.forest, fontSize: 16, fontWeight: '900' },
   propertyToggleText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 4 },
+  searchDetailLabel: { color: colors.forest, fontSize: 14, fontWeight: '800' },
+  searchDetailHint: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 4 },
+  searchDetailToggle: { alignItems: 'center', borderTopColor: colors.border, borderTopWidth: 1, flexDirection: 'row', justifyContent: 'space-between', marginTop: 16, paddingTop: 16 },
+  searchDetailToggleCopy: { flex: 1, paddingRight: 14 },
   timeZoneSelect: { alignItems: 'center', backgroundColor: colors.cream, borderColor: colors.border, borderRadius: 12, borderWidth: 1, flexDirection: 'row', justifyContent: 'space-between', marginTop: 12, minHeight: 48, paddingHorizontal: 13 },
   timeZoneSelectText: { color: colors.forest, fontSize: 14, fontWeight: '800' },
   timeZoneChevron: { color: colors.forest, fontSize: 20, fontWeight: '900' },
@@ -1684,9 +1840,10 @@ const styles = StyleSheet.create({
   amenityGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 },
   amenity: { alignItems: 'center', backgroundColor: colors.cream, borderColor: colors.border, borderRadius: 14, borderWidth: 1, flexDirection: 'row', justifyContent: 'center', minHeight: 48, paddingHorizontal: 12, paddingVertical: 10, width: '48%' },
   amenitySelected: { backgroundColor: colors.lightGreen, borderColor: colors.forest },
-  amenityIcon: { color: colors.brown, fontSize: 13, fontWeight: '900' },
-  amenityText: { color: colors.forest, fontSize: 13, fontWeight: '700', marginLeft: 6, textAlign: 'center' },
+  amenityText: { color: colors.forest, fontSize: 13, fontWeight: '700', textAlign: 'center' },
   amenityTextSelected: { fontWeight: '900' },
+  saveAmenitiesButton: { alignItems: 'center', backgroundColor: colors.forest, borderRadius: 12, justifyContent: 'center', minHeight: 48 },
+  saveAmenitiesButtonText: { color: colors.warmWhite, fontSize: 14, fontWeight: '900' },
   quickHoursCard: { backgroundColor: colors.lightGreen, borderColor: '#CBD1BD', borderRadius: 15, borderWidth: 1, marginBottom: 16, padding: 14 },
   quickHoursTitle: { color: colors.forest, fontSize: 16, fontWeight: '900' },
   quickHoursText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 4 },

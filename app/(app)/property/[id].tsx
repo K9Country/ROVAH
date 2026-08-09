@@ -11,7 +11,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -51,7 +50,7 @@ const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'Jul
 const amenityLabels: Record<string, string> = {
   water: 'Water bowl', shade: 'Shade', picnic_table: 'Picnic table', restroom: 'Restroom',
   parking: 'Parking', tennis_ball: 'Tennis ball', frisbee: 'Frisbee',
-  agility_equipment: 'Agility equipment', swimming_pool: 'Swimming pool', agility_course: 'Agility course', hiking_trails: 'Hiking trails', lake_access: 'Lake access', poop_bags: '💩 Poop bags',
+  agility_equipment: 'Agility equipment', swimming_pool: 'Swimming pool', agility_course: 'Agility course', hiking_trails: 'Hiking trails', lake_access: 'Lake access', poop_bags: '💩 Poop bags', trash_can: 'Trash can',
   wheelchair_accessible: 'Wheelchair accessible',
 };
 
@@ -117,6 +116,8 @@ export default function PropertyDetailsScreen() {
   const [images, setImages] = useState<ListingImage[]>([]);
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
   const [isPhotoGalleryOpen, setIsPhotoGalleryOpen] = useState(false);
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [photoCarouselWidth, setPhotoCarouselWidth] = useState(0);
   const [hostPhotoUrl, setHostPhotoUrl] = useState<string | null>(null);
   const [amenities, setAmenities] = useState<string[]>([]);
   const [availability, setAvailability] = useState<PropertyAvailability[]>([]);
@@ -150,8 +151,6 @@ export default function PropertyDetailsScreen() {
   const [reservationError, setReservationError] = useState<string | null>(null);
   const [reservationConfirmation, setReservationConfirmation] = useState<ReservationConfirmation | null>(null);
   const [needsGuestProfile, setNeedsGuestProfile] = useState(false);
-  const [isFollowing, setIsFollowing] = useState(false);
-  const [isFollowSaving, setIsFollowSaving] = useState(false);
   const recordedViewPropertyId = useRef<string | null>(null);
 
   useEffect(() => {
@@ -260,18 +259,6 @@ export default function PropertyDetailsScreen() {
       setHostPhotoUrl(null);
     } else {
       setHostPhotoUrl(typeof hostPhotoData?.photoUrl === 'string' ? hostPhotoData.photoUrl : null);
-    }
-
-    if (isMember && session?.user.id) {
-      const { data: follow } = await supabase
-        .from('property_follows')
-        .select('id')
-        .eq('property_id', id)
-        .eq('member_id', session.user.id)
-        .maybeSingle();
-      setIsFollowing(Boolean(follow));
-    } else {
-      setIsFollowing(false);
     }
 
     if (propertyResult.data && session?.user.id) {
@@ -743,51 +730,6 @@ export default function PropertyDetailsScreen() {
       Alert.alert('Directions unavailable', 'We could not open a directions app on this device.');
     }
   };
-  const shareThisSite = async () => {
-    const siteUrl = `https://k9-country.expo.app/property/${property.id}`;
-    const shareTitle = `${property.name} | ROVAH`;
-    const shareMessage = `Visit ${property.name}, a private ROVAH dog space in ${property.city}, ${property.state}: ${siteUrl}`;
-
-    if (process.env.EXPO_OS === 'web') {
-      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-        await navigator.share({ title: shareTitle, text: shareMessage, url: siteUrl });
-        return;
-      }
-
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareMessage);
-        Alert.alert('Share link copied', 'Paste it into Facebook, a text message, email, or any other social app.');
-        return;
-      }
-
-      Alert.alert('Copy this site link', siteUrl);
-      return;
-    }
-
-    await Share.share(
-      { message: shareMessage, title: shareTitle },
-      { dialogTitle: 'Share this site' }
-    );
-  };
-
-  const toggleFollow = async () => {
-    if (!isMember || !session?.user.id) {
-      Alert.alert('Sign in to follow sites', 'Create or sign in to a member account to follow this private space.');
-      return;
-    }
-    try {
-      setIsFollowSaving(true);
-      const { error } = isFollowing
-        ? await supabase.from('property_follows').delete().eq('property_id', property.id).eq('member_id', session.user.id)
-        : await supabase.from('property_follows').insert({ property_id: property.id, member_id: session.user.id });
-      if (error) throw error;
-      setIsFollowing((current) => !current);
-    } catch (error) {
-      Alert.alert('Unable to update follow', error instanceof Error ? error.message : 'Please try again.');
-    } finally {
-      setIsFollowSaving(false);
-    }
-  };
   const siteRating = hostReviews.length > 0
     ? hostReviews.reduce((total, review) => total + review.bone_rating, 0) / hostReviews.length
     : null;
@@ -797,28 +739,28 @@ export default function PropertyDetailsScreen() {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={[styles.container, { paddingBottom: 160 }]} showsVerticalScrollIndicator={false}>
         {photoMosaicImages.length > 1 ? (
-          <View style={[styles.photoMosaic, { borderColor: colors.brown, borderWidth: 2 }]}>
-            <Pressable
-              accessibilityLabel="Open property photo 1"
-              accessibilityRole="button"
-              onPress={() => { setSelectedImageId(photoMosaicImages[0].id); setIsPhotoGalleryOpen(true); }}
-              style={styles.photoMosaicPrimary}
+          <View onLayout={(event) => setPhotoCarouselWidth(event.nativeEvent.layout.width)} style={styles.photoCarousel}>
+            {photoCarouselWidth > 0 ? <ScrollView
+              horizontal
+              onScroll={(event) => setActivePhotoIndex(Math.max(0, Math.min(photoMosaicImages.length - 1, Math.round(event.nativeEvent.contentOffset.x / photoCarouselWidth))))}
+              pagingEnabled
+              scrollEventThrottle={16}
+              showsHorizontalScrollIndicator={false}
             >
-              <ExpoImage cachePolicy="memory-disk" contentFit="cover" priority="high" source={{ uri: photoMosaicImages[0].signed_url! }} style={styles.photoMosaicImage} transition={150} />
-            </Pressable>
-            <View style={styles.photoMosaicSecondaryColumn}>
-              {photoMosaicImages.slice(1, 3).map((image, index) => (
+              {photoMosaicImages.map((image, index) => (
                 <Pressable
-                  accessibilityLabel={`Open property photo ${index + 2}`}
+                  accessibilityLabel={`Open property photo ${index + 1} of ${photoMosaicImages.length}`}
                   accessibilityRole="button"
                   key={image.id}
                   onPress={() => { setSelectedImageId(image.id); setIsPhotoGalleryOpen(true); }}
-                  style={styles.photoMosaicSecondary}
+                  style={[styles.photoCarouselPage, { width: photoCarouselWidth }]}
                 >
-                  <ExpoImage cachePolicy="memory-disk" contentFit="cover" priority="high" source={{ uri: image.signed_url! }} style={styles.photoMosaicImage} transition={150} />
-                  {index === 1 && galleryImages.length > 3 ? <View pointerEvents="none" style={styles.photoCountBadge}><Text style={styles.photoCountText}>+{galleryImages.length - 3}</Text></View> : null}
+                  <ExpoImage cachePolicy="memory-disk" contentFit="cover" priority="high" source={{ uri: image.signed_url! }} style={styles.photoCarouselImage} transition={150} />
                 </Pressable>
               ))}
+            </ScrollView> : null}
+            <View pointerEvents="none" style={styles.photoCarouselDots}>
+              {photoMosaicImages.map((image, index) => <View key={image.id} style={[styles.photoCarouselDot, index === activePhotoIndex && styles.photoCarouselDotActive]} />)}
             </View>
           </View>
         ) : primaryGalleryImage?.signed_url ? (
@@ -856,34 +798,6 @@ export default function PropertyDetailsScreen() {
           </View>
         </View>
 
-        {property.is_published ? (
-          <Pressable
-            accessibilityLabel={`Share ${property.name}`}
-            accessibilityRole="button"
-            onPress={() => void shareThisSite()}
-            style={styles.shareButton}
-          >
-            <Text style={styles.shareButtonText}>Share this site</Text>
-            <View pointerEvents="none" style={styles.shareButtonIcon}>
-              <View style={[styles.shareIconLine, styles.shareIconLineTop]} />
-              <View style={[styles.shareIconLine, styles.shareIconLineBottom]} />
-              <View style={[styles.shareIconDot, styles.shareIconDotOrigin]} />
-              <View style={[styles.shareIconDot, styles.shareIconDotTop]} />
-              <View style={[styles.shareIconDot, styles.shareIconDotBottom]} />
-            </View>
-          </Pressable>
-        ) : null}
-
-        <Pressable
-          accessibilityLabel={isFollowing ? `Unfollow ${property.name}` : `Follow ${property.name}`}
-          accessibilityRole="button"
-          disabled={isFollowSaving}
-          onPress={() => void toggleFollow()}
-          style={[styles.followButton, isFollowing && styles.followButtonActive]}
-        >
-          {isFollowSaving ? <ActivityIndicator color={colors.warmWhite} /> : <Text style={styles.followButtonText}>{isFollowing ? 'Following this site' : 'Follow this site'}</Text>}
-        </Pressable>
-
         <Pressable
           accessibilityLabel={`Message the host of ${property.name}`}
           accessibilityRole="button"
@@ -910,9 +824,18 @@ export default function PropertyDetailsScreen() {
           <GooglePropertyMap address={mapAddress} dom={{ scrollEnabled: false, style: styles.embeddedMap }} />
         </View>
         <View style={styles.bookingCard}>
-          <Text style={styles.bookingEyebrow}>START YOUR BOOKING</Text><Text style={styles.bookingTitle}>Reserve this private space</Text><Text style={[styles.bookingText, { textAlign: 'justify' }]}>Green dates have at least one available one-hour visit. Red dates are closed or fully booked.</Text>
+          <Text style={styles.bookingEyebrow}>START YOUR BOOKING</Text><Text style={styles.bookingTitle}>Reserve this private space</Text>
           {needsGuestProfile ? <Pressable accessibilityRole="button" onPress={() => router.push(`/profile?returnTo=/property/${property.id}` as never)} style={styles.profileRequiredCard}><Text style={styles.profileRequiredTitle}>Complete your guest profile before reserving</Text><Text style={styles.profileRequiredText}>Add your private contact and dog details once, then return here to finish this reservation.</Text><Text style={styles.profileRequiredLink}>Complete guest profile →</Text></Pressable> : null}
           {property.is_temporarily_closed ? <Text style={styles.temporarilyClosedText}>This private space is temporarily closed and is not accepting new reservations.</Text> : null}
+          <Text style={styles.fieldLabel}>Select attending dogs</Text>
+          <Text style={styles.attendingDogsIntro}>Choose every dog coming to this visit. Your host will receive each selected dog’s name, breed, size, and behavior traits.</Text>
+          {isDogProfilesLoading ? <View style={styles.dogProfileLoading}><ActivityIndicator color={colors.forest} /></View> : null}
+          {!isDogProfilesLoading && dogProfiles.length === 0 ? <Pressable accessibilityRole="button" onPress={() => router.push('/dog-profiles' as never)} style={styles.addDogProfileCard}><Text style={styles.addDogProfileTitle}>Add a Dog Profile</Text><Text style={styles.addDogProfileText}>Create a dog profile before making this reservation.</Text></Pressable> : null}
+          {!isDogProfilesLoading && dogProfiles.length ? <View style={styles.attendingDogList}>{dogProfiles.map((dog) => {
+            const isSelected = selectedDogIds.includes(dog.id);
+            return <Pressable key={dog.id} accessibilityRole="checkbox" accessibilityState={{ checked: isSelected }} onPress={() => setSelectedDogIds((current) => isSelected ? current.filter((id) => id !== dog.id) : [...current, dog.id])} style={[styles.attendingDogOption, isSelected && styles.attendingDogOptionSelected]}><View style={styles.attendingDogCheck}><Text style={styles.attendingDogCheckText}>{isSelected ? '✓' : ''}</Text></View><View style={styles.attendingDogCopy}><Text style={styles.attendingDogName}>{dog.name}</Text><Text style={styles.attendingDogDetails}>{[dog.breed, dog.size].filter(Boolean).join(' · ') || 'Dog details'}</Text></View></Pressable>;
+          })}</View> : null}
+          <Text style={styles.dogFeeText}>{selectedLoyaltyPassOffer ? `${Math.max(1, dogCount)} ${Math.max(1, dogCount) === 1 ? 'dog is' : 'dogs are'} included in this subscription price. No additional dog fees apply to this visit.` : `${dogCount ? `${dogCount} ${dogCount === 1 ? 'dog is' : 'dogs are'} attending. ` : ''}Each additional dog is ${additionalDogRate.toFixed(2)} per hour (50% of the base hourly fee).`}</Text>
           {loyaltyPassOffers.length > 0 ? <View style={styles.loyaltyPassSection}>
             <Text style={styles.loyaltyPassEyebrow}>{memberLoyaltyPasses.length ? 'YOUR ACTIVE SUBSCRIPTION' : 'OPTIONAL SUBSCRIPTION'}</Text>
             <Text style={styles.loyaltyPassTitle}>Make this your regular spot</Text>
@@ -971,6 +894,7 @@ export default function PropertyDetailsScreen() {
             })}
             <Text style={styles.loyaltyPassNote}>Choose one rate only. Each subscription credit covers one hour, so a two-hour visit uses two credits. Credits are valid through 10:00 p.m. on the final valid day in this site’s local time zone. Your selected subscription or regular rate will be shown in the total and used at checkout.</Text>
           </View> : null}
+          <View style={styles.selectedDateSection}><Text style={[styles.selectedDateText, { fontSize: 20 }]}>{bookingDate ? formatSelectedDate(bookingDate) : 'Select a date and time'}</Text><View style={styles.selectedDateDivider} /></View>
           <View style={styles.calendarHeader}><Pressable accessibilityLabel="Previous month" onPress={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))} style={styles.monthButton}><Text style={styles.monthButtonText}>‹</Text></Pressable><Text style={styles.monthTitle}>{monthNames[calendarMonth.getMonth()]} {calendarMonth.getFullYear()}</Text><Pressable accessibilityLabel="Next month" onPress={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))} style={styles.monthButton}><Text style={styles.monthButtonText}>›</Text></Pressable></View>
           <View style={styles.weekdayRow}>{['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => <Text key={`${day}-${index}`} style={styles.weekdayLabel}>{day}</Text>)}</View>
           <View style={styles.calendarGrid}>{calendarDates.map((date) => {
@@ -982,22 +906,12 @@ export default function PropertyDetailsScreen() {
             const selected = bookingDate && dateKey(date) === dateKey(bookingDate);
             return <Pressable key={dateKey(date)} disabled={!available} onPress={() => chooseDate(date)} style={[styles.calendarDay, available ? styles.calendarDayAvailable : styles.calendarDayUnavailable, selected && styles.calendarDaySelected, !inCurrentMonth && styles.calendarDayOutsideMonth]}><Text style={[styles.calendarDayText, !available && styles.calendarDayTextUnavailable, selected && styles.calendarDayTextSelected]}>{date.getDate()}</Text></Pressable>;
           })}</View>
-          <Text style={styles.selectedDateText}>{formatSelectedDate(bookingDate)}</Text>
+          <View style={styles.calendarAvailabilityNote}><View style={styles.calendarAvailabilityDivider} /><Text style={styles.calendarAvailabilityText}>Green dates have at least one available one-hour visit. Red dates are closed or fully booked.</Text></View>
           <Text style={styles.fieldLabel}>Start time</Text>
           <Pressable disabled={!bookingDate || availableStartSlots.length === 0} onPress={() => setSlotPicker('start')} style={[styles.selectorButton, (!bookingDate || availableStartSlots.length === 0) && styles.selectorDisabled]}><Text style={styles.selectorButtonText}>{startTime ? formatMilitaryTime(startTime) : 'Select start time'}</Text><Text style={styles.selectorHint}>⌄</Text></Pressable>
           <Text style={styles.fieldLabel}>End time</Text>
           <Pressable disabled={!startTime || availableEndSlots.length === 0} onPress={() => setSlotPicker('end')} style={[styles.selectorButton, (!startTime || availableEndSlots.length === 0) && styles.selectorDisabled]}><Text style={styles.selectorButtonText}>{endTime ? formatMilitaryTime(endTime) : 'Select end time'}</Text><Text style={styles.selectorHint}>⌄</Text></Pressable>
-          <Text style={styles.minimumText}>One-hour minimum; times are offered only on the hour and half hour.</Text>
-          <Text style={styles.minimumText}>All reservation times use this site’s local time: {propertyTimeZoneLabel(property.time_zone)}.</Text>
-          <Text style={styles.fieldLabel}>Select attending dogs</Text>
-          <Text style={styles.attendingDogsIntro}>Choose every dog coming to this visit. Your host will receive each selected dog’s name, breed, size, and behavior traits.</Text>
-          {isDogProfilesLoading ? <View style={styles.dogProfileLoading}><ActivityIndicator color={colors.forest} /></View> : null}
-          {!isDogProfilesLoading && dogProfiles.length === 0 ? <Pressable accessibilityRole="button" onPress={() => router.push('/dog-profiles' as never)} style={styles.addDogProfileCard}><Text style={styles.addDogProfileTitle}>Add a Dog Profile</Text><Text style={styles.addDogProfileText}>Create a dog profile before making this reservation.</Text></Pressable> : null}
-          {!isDogProfilesLoading && dogProfiles.length ? <View style={styles.attendingDogList}>{dogProfiles.map((dog) => {
-            const isSelected = selectedDogIds.includes(dog.id);
-            return <Pressable key={dog.id} accessibilityRole="checkbox" accessibilityState={{ checked: isSelected }} onPress={() => setSelectedDogIds((current) => isSelected ? current.filter((id) => id !== dog.id) : [...current, dog.id])} style={[styles.attendingDogOption, isSelected && styles.attendingDogOptionSelected]}><View style={styles.attendingDogCheck}><Text style={styles.attendingDogCheckText}>{isSelected ? '✓' : ''}</Text></View><View style={styles.attendingDogCopy}><Text style={styles.attendingDogName}>{dog.name}</Text><Text style={styles.attendingDogDetails}>{[dog.breed, dog.size].filter(Boolean).join(' · ') || 'Dog details'}</Text></View></Pressable>;
-          })}</View> : null}
-          <Text style={styles.dogFeeText}>{selectedLoyaltyPassOffer ? `${Math.max(1, dogCount)} ${Math.max(1, dogCount) === 1 ? 'dog is' : 'dogs are'} included in this subscription price. There is no extra-dog charge on included subscription visits.` : `${dogCount ? `${dogCount} ${dogCount === 1 ? 'dog is' : 'dogs are'} attending. ` : ''}Each additional dog is ${additionalDogRate.toFixed(2)} per hour (50% of the base hourly fee).`}</Text>
+          <Text style={styles.minimumText}>One-hour minimum; times are offered only on the hour and half hour. All reservation times use this site’s local time: {propertyTimeZoneLabel(property.time_zone)}.</Text>
           {courtesyVisitCredits.length ? <View style={styles.courtesyVisitCard}><Text style={styles.courtesyVisitText}>A Courtesy Waiver covers exactly one hour for all of your selected dogs.</Text>{courtesyVisitCredits.map((credit) => { const selected = selectedCourtesyCreditId === credit.id; return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} key={credit.id} onPress={() => { setSelectedCourtesyCreditId(selected ? null : credit.id); if (!selected) { setSelectedResolutionDiscountOfferId(null); setSelectedLoyaltyPassOfferId(null); } }} style={[styles.courtesyVisitOption, selected && styles.courtesyVisitOptionSelected]}><Text style={styles.courtesyVisitTitle}>Courtesy Waiver from {property.name}</Text><Text style={styles.courtesyVisitText}>Use by {new Date(credit.expires_at).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })} · all selected dogs included</Text></Pressable>; })}{courtesyVisitRequiresOneHour ? <Text style={styles.courtesyVisitUnavailable}>Choose an exactly one-hour visit to use this Courtesy Waiver.</Text> : null}</View> : null}
           {resolutionDiscountOffers.length ? <View style={styles.resolutionDiscountCard}><Text style={styles.resolutionDiscountTitle}>Special Discount available</Text><Text style={styles.resolutionDiscountText}>Your host has offered a one-time discount for this private space.</Text>{resolutionDiscountOffers.map((offer) => { const selected = selectedResolutionDiscountOfferId === offer.id; return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} key={offer.id} onPress={() => { setSelectedResolutionDiscountOfferId(selected ? null : offer.id); if (!selected) setSelectedCourtesyCreditId(null); }} style={[styles.resolutionDiscountOption, selected && styles.resolutionDiscountOptionSelected]}><Text style={styles.resolutionDiscountOptionTitle}>{Number(offer.discount_percent)}% off · expires {new Date(`${offer.expires_at}T12:00:00`).toLocaleDateString()}</Text>{offer.note ? <Text style={styles.resolutionDiscountOptionText}>{offer.note}</Text> : null}</Pressable>; })}</View> : null}
           <View style={styles.estimateRow}><Text style={styles.estimateLabel}>{selectedCourtesyCreditId ? 'Courtesy Waiver total' : selectedLoyaltyPassOffer ? selectedPassHasEnoughCredits ? 'Subscription Reservation — included' : 'Subscription Reservation total' : selectedResolutionDiscount ? 'Special Discount total' : 'Rental Fee'}</Text><View style={styles.estimateAmounts}>{selectedResolutionDiscount && !selectedCourtesyCreditId && !selectedLoyaltyPassOffer ? <Text style={styles.estimateOriginalValue}>${estimatedTotal.toFixed(2)}</Text> : null}<Text style={styles.estimateValue}>{`$${reservationTotal.toFixed(2)}`}</Text></View></View>
@@ -1052,11 +966,15 @@ export default function PropertyDetailsScreen() {
 
 function ReviewAnswers({ review }: { review: BookingReview }) {
   const answer = (value: 'yes' | 'no' | 'not_sure' | null) => value === 'yes' ? 'Yes' : value === 'no' ? 'No' : 'Not answered';
+  const exposure = (value: BookingReview['other_dogs_exposure']) => value === 'rarely' ? 'Rarely' : value === 'sometimes' ? 'Sometimes' : value === 'often' ? 'Often' : null;
   return <View style={{ gap: 7, marginTop: 16 }}>
     <Text style={styles.hostReviewDate}>Clean and well maintained: {answer(review.cleanliness)}</Text>
     {review.property_matches_listing ? <Text style={styles.hostReviewDate}>Matched the listing and photos: {answer(review.property_matches_listing)}</Text> : null}
     <Text style={styles.hostReviewDate}>Safe and secure for a dog: {answer(review.fence_security)}</Text>
     {review.would_book_again ? <Text style={styles.hostReviewDate}>Would book again: {answer(review.would_book_again)}</Text> : null}
+    {exposure(review.other_dogs_exposure) ? <Text style={styles.hostReviewDate}>Other dogs seen or heard: {exposure(review.other_dogs_exposure)}</Text> : null}
+    {exposure(review.other_people_exposure) ? <Text style={styles.hostReviewDate}>Other people seen or heard: {exposure(review.other_people_exposure)}</Text> : null}
+    {exposure(review.other_animals_exposure) ? <Text style={styles.hostReviewDate}>Other domestic animals seen or heard: {exposure(review.other_animals_exposure)}</Text> : null}
   </View>;
 }
 
@@ -1076,11 +994,11 @@ function InfoRow({ label, value, last = false }: { label: string; value: string;
 function ListingSummaryRow({ label, value, last = false }: { label: string; value: string; last?: boolean }) { return <View style={[styles.listingSummaryRow, !last && styles.listingSummaryRowDivider]}><Text style={styles.listingSummaryLabel}>{label}</Text><Text style={styles.listingSummaryValue}>{value}</Text></View>; }
 const styles = StyleSheet.create({
   followButton: { alignItems: 'center', backgroundColor: colors.forest, borderRadius: 14, justifyContent: 'center', marginBottom: 10, minHeight: 52 }, followButtonActive: { backgroundColor: colors.olive }, followButtonText: { color: colors.warmWhite, fontSize: 16, fontWeight: '900' },
-  safeArea: { flex: 1, backgroundColor: colors.cream }, container: { padding: 20, paddingBottom: 42 }, centeredState: { alignItems: 'center', flex: 1, justifyContent: 'center', padding: 28 }, stateTitle: { color: colors.forest, fontSize: 24, fontWeight: '900', textAlign: 'center' }, stateText: { color: colors.muted, fontSize: 15, lineHeight: 22, marginTop: 12, textAlign: 'center' }, backToSearchButton: { backgroundColor: colors.forest, borderRadius: 13, marginTop: 22, minHeight: 50, paddingHorizontal: 20, justifyContent: 'center' }, backToSearchText: { color: colors.warmWhite, fontSize: 15, fontWeight: '900' }, backButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginBottom: 12 }, backButtonText: { color: colors.forest, fontSize: 16, fontWeight: '900' }, coverImage: { borderRadius: 20, height: 260, width: '100%' }, singlePhotoButton: { borderRadius: 20, overflow: 'hidden' }, photoMosaic: { backgroundColor: colors.lightGreen, borderRadius: 20, flexDirection: 'row', gap: 2, height: 280, overflow: 'hidden' }, photoMosaicPrimary: { flex: 1.65 }, photoMosaicSecondaryColumn: { flex: 1, gap: 2 }, photoMosaicSecondary: { flex: 1, overflow: 'hidden' }, photoMosaicImage: { height: '100%', width: '100%' }, photoCountBadge: { alignItems: 'center', backgroundColor: 'rgba(38, 58, 36, 0.84)', bottom: 0, justifyContent: 'center', left: 0, position: 'absolute', right: 0, top: 0 }, photoCountText: { color: colors.warmWhite, fontSize: 22, fontWeight: '900' }, coverPlaceholder: { alignItems: 'center', backgroundColor: colors.lightGreen, borderRadius: 20, height: 260, justifyContent: 'center' }, coverPlaceholderText: { color: colors.muted, fontSize: 15, fontWeight: '800' }, photoGalleryModal: { backgroundColor: '#151A15', flex: 1, paddingBottom: 26, paddingTop: 56 }, photoGalleryClose: { alignSelf: 'flex-end', paddingHorizontal: 22, paddingVertical: 12 }, photoGalleryCloseText: { color: colors.warmWhite, fontSize: 16, fontWeight: '900' }, photoGalleryImage: { flex: 1, width: '100%' }, photoGalleryStrip: { gap: 10, paddingHorizontal: 18, paddingTop: 18 }, galleryThumbnailButton: { borderColor: 'transparent', borderRadius: 10, borderWidth: 2, overflow: 'hidden' }, galleryThumbnailButtonSelected: { borderColor: colors.warmWhite }, galleryThumbnail: { height: 62, width: 84 }, eyebrow: { color: colors.brown, fontSize: 11, fontWeight: '900', letterSpacing: 1.3, marginTop: 22 }, title: { color: colors.forest, fontSize: 30, fontWeight: '900', marginTop: 6 }, location: { color: colors.muted, fontSize: 16, marginTop: 5 }, listingSummary: { backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 16, borderWidth: 1, marginTop: 16, paddingHorizontal: 14 }, listingSummaryRow: { paddingVertical: 12 }, listingSummaryRowDivider: { borderBottomColor: colors.border, borderBottomWidth: 1 }, listingSummaryLabel: { color: colors.forest, fontSize: 13, fontWeight: '900' }, listingSummaryValue: { color: colors.muted, fontSize: 15, fontWeight: '800', marginTop: 4 }, listingSummaryLink: { color: colors.brown, fontSize: 15, fontWeight: '900', marginTop: 4, textDecorationLine: 'underline' }, description: { color: colors.muted, fontSize: 16, lineHeight: 24, marginBottom: 14, marginTop: 14 }, shareButton: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.brown, borderRadius: 14, borderWidth: 1, flexDirection: 'row', justifyContent: 'center', marginBottom: 10, minHeight: 52 }, shareButtonText: { color: colors.brown, fontSize: 16, fontWeight: '900' }, shareButtonIcon: { height: 22, marginLeft: 10, position: 'relative', width: 22 }, shareIconLine: { backgroundColor: colors.brown, height: 2, left: 5, position: 'absolute', width: 13 }, shareIconLineTop: { top: 7, transform: [{ rotate: '-27deg' }] }, shareIconLineBottom: { top: 14, transform: [{ rotate: '27deg' }] }, shareIconDot: { backgroundColor: colors.brown, borderRadius: 4, height: 7, position: 'absolute', width: 7 }, shareIconDotOrigin: { left: 0, top: 8 }, shareIconDotTop: { right: 0, top: 1 }, shareIconDotBottom: { bottom: 1, right: 0 }, messageHostButton: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.brown, borderRadius: 14, borderWidth: 1, flexDirection: 'row', justifyContent: 'center', marginBottom: 22, minHeight: 52 }, messageHostButtonText: { color: colors.brown, fontSize: 16, fontWeight: '900' }, messageHostButtonIcon: { fontSize: 18, marginLeft: 8 }, section: { backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 18, borderWidth: 1, marginBottom: 14, padding: 17 }, sectionTitle: { color: colors.forest, fontSize: 19, fontWeight: '900', marginBottom: 12 }, infoRow: { paddingVertical: 11 }, infoRowDivider: { borderBottomColor: colors.border, borderBottomWidth: 1 }, infoLabel: { color: colors.forest, fontSize: 14, fontWeight: '900' }, infoValue: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 4 }, amenityGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, amenityPill: { backgroundColor: colors.lightGreen, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 }, amenityText: { color: colors.olive, fontSize: 13, fontWeight: '800' }, mapSection: { backgroundColor: '#E6EDE2', borderColor: '#C4D2B6', borderRadius: 18, borderWidth: 1, marginBottom: 14, overflow: 'hidden' }, embeddedMap: { height: 220, width: '100%' }, emptyText: { color: colors.muted, fontSize: 14, lineHeight: 21 }, rulesText: { color: colors.muted, fontSize: 15, lineHeight: 23 }, reviewIntro: { color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 4 }, hostReview: { borderTopColor: colors.border, borderTopWidth: 1, marginTop: 12, paddingTop: 12 }, hostReviewBones: { fontSize: 20, letterSpacing: 1 }, emptyBones: { opacity: 0.18 }, hostReviewDate: { color: colors.brown, fontSize: 12, fontWeight: '800', marginTop: 7 }, hostReviewText: { color: colors.forest, fontSize: 14, lineHeight: 21, marginTop: 6 }, hostReviewEmpty: { color: colors.muted, fontSize: 13, fontStyle: 'italic', marginTop: 6 },
-  bookingCard: { backgroundColor: colors.lightGreen, borderColor: '#CBD1BD', borderRadius: 20, borderWidth: 1, marginTop: 6, padding: 18 }, bookingEyebrow: { color: colors.brown, fontSize: 11, fontWeight: '900', letterSpacing: 1.2 }, bookingTitle: { color: colors.forest, fontSize: 22, fontWeight: '900', marginTop: 6 }, bookingText: { color: colors.muted, fontSize: 14, lineHeight: 21, marginBottom: 18, marginTop: 7 }, profileRequiredCard: { backgroundColor: colors.warmWhite, borderColor: colors.brown, borderRadius: 14, borderWidth: 1, marginBottom: 16, padding: 14 }, profileRequiredTitle: { color: colors.forest, fontSize: 15, fontWeight: '900' }, profileRequiredText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 5 }, profileRequiredLink: { color: colors.brown, fontSize: 14, fontWeight: '900', marginTop: 10, textDecorationLine: 'underline' }, calendarHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 }, monthButton: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 16, borderWidth: 1, height: 32, justifyContent: 'center', width: 32 }, monthButtonText: { color: colors.forest, fontSize: 27, fontWeight: '700', lineHeight: 30 }, monthTitle: { color: colors.forest, fontSize: 16, fontWeight: '900' }, weekdayRow: { flexDirection: 'row', marginBottom: 5 }, weekdayLabel: { color: colors.muted, flex: 1, fontSize: 11, fontWeight: '900', textAlign: 'center' }, calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 4 }, calendarDay: { alignItems: 'center', borderRadius: 16, height: 34, justifyContent: 'center', width: '13.2%' }, calendarDayAvailable: { backgroundColor: '#BFD8B9' }, calendarDayUnavailable: { backgroundColor: '#F0C5C0' }, calendarDaySelected: { backgroundColor: colors.forest, borderColor: colors.warmWhite, borderWidth: 2 }, calendarDayOutsideMonth: { opacity: 0.35 }, calendarDayText: { color: colors.forest, fontSize: 13, fontVariant: ['tabular-nums'], fontWeight: '900' }, calendarDayTextUnavailable: { color: '#95423A' }, calendarDayTextSelected: { color: colors.warmWhite }, selectedDateText: { color: colors.forest, fontSize: 14, fontWeight: '900', marginTop: 14, textAlign: 'center' }, fieldLabel: { color: colors.forest, fontSize: 14, fontWeight: '900', marginBottom: 7, marginTop: 14 }, selectorButton: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 12, borderWidth: 1, flexDirection: 'row', justifyContent: 'space-between', minHeight: 50, paddingHorizontal: 14 }, selectorDisabled: { backgroundColor: '#ECE6D9', opacity: 0.7 }, selectorButtonText: { color: colors.forest, fontSize: 16, fontVariant: ['tabular-nums'], fontWeight: '900' }, selectorHint: { color: colors.brown, fontSize: 20, fontWeight: '900' }, minimumText: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 8 }, attendingDogsIntro: { color: colors.muted, fontSize: 13, lineHeight: 19 }, dogProfileLoading: { alignItems: 'center', minHeight: 52, justifyContent: 'center' }, attendingDogList: { gap: 8, marginTop: 11 }, attendingDogOption: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 13, borderWidth: 1, flexDirection: 'row', minHeight: 58, padding: 10 }, attendingDogOptionSelected: { backgroundColor: '#E7F0E3', borderColor: colors.forest, borderWidth: 2 }, attendingDogCheck: { alignItems: 'center', borderColor: colors.brown, borderRadius: 12, borderWidth: 1, height: 24, justifyContent: 'center', marginRight: 10, width: 24 }, attendingDogCheckText: { color: colors.forest, fontSize: 15, fontWeight: '900' }, attendingDogCopy: { flex: 1 }, attendingDogName: { color: colors.forest, fontSize: 15, fontWeight: '900' }, attendingDogDetails: { color: colors.muted, fontSize: 13, marginTop: 2 }, addDogProfileCard: { backgroundColor: colors.warmWhite, borderColor: colors.brown, borderRadius: 13, borderWidth: 1, marginTop: 10, padding: 13 }, addDogProfileTitle: { color: colors.forest, fontSize: 15, fontWeight: '900' }, addDogProfileText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 3 }, dogFeeText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 10, textAlign: 'center' }, estimateRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginTop: 18 }, estimateLabel: { color: colors.muted, fontSize: 14, fontWeight: '800' }, estimateValue: { color: colors.forest, fontSize: 21, fontWeight: '900' }, bookingButton: { alignItems: 'center', backgroundColor: colors.brown, borderRadius: 14, justifyContent: 'center', marginTop: 18, minHeight: 54 }, bookingButtonText: { color: colors.warmWhite, fontSize: 16, fontWeight: '900' }, buttonDisabled: { opacity: 0.55 },
+  safeArea: { flex: 1, backgroundColor: colors.cream }, container: { padding: 20, paddingBottom: 42 }, centeredState: { alignItems: 'center', flex: 1, justifyContent: 'center', padding: 28 }, stateTitle: { color: colors.forest, fontSize: 24, fontWeight: '900', textAlign: 'center' }, stateText: { color: colors.muted, fontSize: 15, lineHeight: 22, marginTop: 12, textAlign: 'center' }, backToSearchButton: { backgroundColor: colors.forest, borderRadius: 13, marginTop: 22, minHeight: 50, paddingHorizontal: 20, justifyContent: 'center' }, backToSearchText: { color: colors.warmWhite, fontSize: 15, fontWeight: '900' }, backButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginBottom: 12 }, backButtonText: { color: colors.forest, fontSize: 16, fontWeight: '900' }, coverImage: { borderRadius: 20, height: 260, width: '100%' }, singlePhotoButton: { borderRadius: 20, overflow: 'hidden' }, photoCarousel: { backgroundColor: colors.lightGreen, borderColor: colors.brown, borderRadius: 20, borderWidth: 2, height: 280, overflow: 'hidden' }, photoCarouselPage: { height: '100%' }, photoCarouselImage: { height: '100%', width: '100%' }, photoCarouselDots: { alignItems: 'center', bottom: 13, flexDirection: 'row', gap: 7, justifyContent: 'center', left: 0, position: 'absolute', right: 0 }, photoCarouselDot: { backgroundColor: 'rgba(255, 255, 255, 0.6)', borderRadius: 5, height: 8, width: 8 }, photoCarouselDotActive: { backgroundColor: '#FFFFFF', width: 19 }, coverPlaceholder: { alignItems: 'center', backgroundColor: colors.lightGreen, borderRadius: 20, height: 260, justifyContent: 'center' }, coverPlaceholderText: { color: colors.muted, fontSize: 15, fontWeight: '800' }, photoGalleryModal: { backgroundColor: '#151A15', flex: 1, paddingBottom: 26, paddingTop: 56 }, photoGalleryClose: { alignSelf: 'flex-end', paddingHorizontal: 22, paddingVertical: 12 }, photoGalleryCloseText: { color: colors.warmWhite, fontSize: 16, fontWeight: '900' }, photoGalleryImage: { flex: 1, width: '100%' }, photoGalleryStrip: { gap: 10, paddingHorizontal: 18, paddingTop: 18 }, galleryThumbnailButton: { borderColor: 'transparent', borderRadius: 10, borderWidth: 2, overflow: 'hidden' }, galleryThumbnailButtonSelected: { borderColor: colors.warmWhite }, galleryThumbnail: { height: 62, width: 84 }, eyebrow: { color: colors.brown, fontSize: 11, fontWeight: '900', letterSpacing: 1.3, marginTop: 22 }, title: { color: colors.forest, fontSize: 30, fontWeight: '900', marginTop: 6 }, location: { color: colors.muted, fontSize: 16, marginTop: 5 }, listingSummary: { backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 16, borderWidth: 1, marginTop: 16, paddingHorizontal: 14 }, listingSummaryRow: { paddingVertical: 12 }, listingSummaryRowDivider: { borderBottomColor: colors.border, borderBottomWidth: 1 }, listingSummaryLabel: { color: colors.forest, fontSize: 13, fontWeight: '900' }, listingSummaryValue: { color: colors.muted, fontSize: 15, fontWeight: '800', marginTop: 4 }, listingSummaryLink: { color: colors.brown, fontSize: 15, fontWeight: '900', marginTop: 4, textDecorationLine: 'underline' }, description: { color: colors.muted, fontSize: 16, lineHeight: 24, marginBottom: 14, marginTop: 14 }, shareButton: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.brown, borderRadius: 14, borderWidth: 1, flexDirection: 'row', justifyContent: 'center', marginBottom: 10, minHeight: 52 }, shareButtonText: { color: colors.brown, fontSize: 16, fontWeight: '900' }, shareButtonIcon: { height: 22, marginLeft: 10, position: 'relative', width: 22 }, shareIconLine: { backgroundColor: colors.brown, height: 2, left: 5, position: 'absolute', width: 13 }, shareIconLineTop: { top: 7, transform: [{ rotate: '-27deg' }] }, shareIconLineBottom: { top: 14, transform: [{ rotate: '27deg' }] }, shareIconDot: { backgroundColor: colors.brown, borderRadius: 4, height: 7, position: 'absolute', width: 7 }, shareIconDotOrigin: { left: 0, top: 8 }, shareIconDotTop: { right: 0, top: 1 }, shareIconDotBottom: { bottom: 1, right: 0 }, messageHostButton: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.brown, borderRadius: 14, borderWidth: 1, flexDirection: 'row', justifyContent: 'center', marginBottom: 22, minHeight: 52 }, messageHostButtonText: { color: colors.brown, fontSize: 16, fontWeight: '900' }, messageHostButtonIcon: { fontSize: 18, marginLeft: 8 }, section: { backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 18, borderWidth: 1, marginBottom: 14, padding: 17 }, sectionTitle: { color: colors.forest, fontSize: 19, fontWeight: '900', marginBottom: 12 }, infoRow: { paddingVertical: 11 }, infoRowDivider: { borderBottomColor: colors.border, borderBottomWidth: 1 }, infoLabel: { color: colors.forest, fontSize: 14, fontWeight: '900' }, infoValue: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 4 }, amenityGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, amenityPill: { backgroundColor: colors.lightGreen, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 }, amenityText: { color: colors.olive, fontSize: 13, fontWeight: '800' }, mapSection: { backgroundColor: '#E6EDE2', borderColor: '#C4D2B6', borderRadius: 18, borderWidth: 1, marginBottom: 14, overflow: 'hidden' }, embeddedMap: { height: 220, width: '100%' }, emptyText: { color: colors.muted, fontSize: 14, lineHeight: 21 }, rulesText: { color: colors.muted, fontSize: 15, lineHeight: 23 }, reviewIntro: { color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 4 }, hostReview: { borderTopColor: colors.border, borderTopWidth: 1, marginTop: 12, paddingTop: 12 }, hostReviewBones: { fontSize: 20, letterSpacing: 1 }, emptyBones: { opacity: 0.18 }, hostReviewDate: { color: colors.brown, fontSize: 12, fontWeight: '800', marginTop: 7 }, hostReviewText: { color: colors.forest, fontSize: 14, lineHeight: 21, marginTop: 6 }, hostReviewEmpty: { color: colors.muted, fontSize: 13, fontStyle: 'italic', marginTop: 6 },
+  bookingCard: { backgroundColor: colors.lightGreen, borderColor: '#CBD1BD', borderRadius: 20, borderWidth: 1, marginTop: 6, padding: 18 }, bookingEyebrow: { color: colors.brown, fontSize: 11, fontWeight: '900', letterSpacing: 1.2 }, bookingTitle: { color: colors.forest, fontSize: 22, fontWeight: '900', marginTop: 6 }, bookingText: { color: colors.muted, fontSize: 14, lineHeight: 21, marginBottom: 18, marginTop: 7 }, profileRequiredCard: { backgroundColor: colors.warmWhite, borderColor: colors.brown, borderRadius: 14, borderWidth: 1, marginBottom: 16, padding: 14 }, profileRequiredTitle: { color: colors.forest, fontSize: 15, fontWeight: '900' }, profileRequiredText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 5 }, profileRequiredLink: { color: colors.brown, fontSize: 14, fontWeight: '900', marginTop: 10, textDecorationLine: 'underline' }, calendarHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 }, monthButton: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 16, borderWidth: 1, height: 32, justifyContent: 'center', width: 32 }, monthButtonText: { color: colors.forest, fontSize: 27, fontWeight: '700', lineHeight: 30 }, monthTitle: { color: colors.forest, fontSize: 16, fontWeight: '900' }, weekdayRow: { flexDirection: 'row', marginBottom: 5 }, weekdayLabel: { color: colors.muted, flex: 1, fontSize: 11, fontWeight: '900', textAlign: 'center' }, calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 4 }, calendarDay: { alignItems: 'center', borderRadius: 16, height: 34, justifyContent: 'center', width: '13.2%' }, calendarDayAvailable: { backgroundColor: '#BFD8B9' }, calendarDayUnavailable: { backgroundColor: '#F0C5C0' }, calendarDaySelected: { backgroundColor: colors.forest, borderColor: colors.warmWhite, borderWidth: 2 }, calendarDayOutsideMonth: { opacity: 0.35 }, calendarDayText: { color: colors.forest, fontSize: 13, fontVariant: ['tabular-nums'], fontWeight: '900' }, calendarDayTextUnavailable: { color: '#95423A' }, calendarDayTextSelected: { color: colors.warmWhite }, calendarAvailabilityNote: { marginTop: 14 }, calendarAvailabilityDivider: { borderTopColor: '#C9C6BB', borderTopWidth: 1, width: '100%' }, calendarAvailabilityText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 10, textAlign: 'center' }, selectedDateSection: { marginBottom: 16, marginTop: 22 }, selectedDateText: { color: colors.forest, fontSize: 16, fontWeight: '900', textAlign: 'center' }, selectedDateDivider: { borderTopColor: '#C9C6BB', borderTopWidth: 1, marginTop: 12, width: '100%' }, fieldLabel: { color: colors.forest, fontSize: 14, fontWeight: '900', marginBottom: 7, marginTop: 14 }, selectorButton: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 12, borderWidth: 1, flexDirection: 'row', justifyContent: 'space-between', minHeight: 50, paddingHorizontal: 14 }, selectorDisabled: { backgroundColor: '#ECE6D9', opacity: 0.7 }, selectorButtonText: { color: colors.forest, fontSize: 16, fontVariant: ['tabular-nums'], fontWeight: '900' }, selectorHint: { color: colors.brown, fontSize: 20, fontWeight: '900' }, minimumText: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 8 }, attendingDogsIntro: { color: colors.muted, fontSize: 13, lineHeight: 19 }, dogProfileLoading: { alignItems: 'center', minHeight: 52, justifyContent: 'center' }, attendingDogList: { gap: 8, marginTop: 11 }, attendingDogOption: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 13, borderWidth: 1, flexDirection: 'row', minHeight: 58, padding: 10 }, attendingDogOptionSelected: { backgroundColor: '#E7F0E3', borderColor: colors.forest, borderWidth: 2 }, attendingDogCheck: { alignItems: 'center', borderColor: colors.brown, borderRadius: 12, borderWidth: 1, height: 24, justifyContent: 'center', marginRight: 10, width: 24 }, attendingDogCheckText: { color: colors.forest, fontSize: 15, fontWeight: '900' }, attendingDogCopy: { flex: 1 }, attendingDogName: { color: colors.forest, fontSize: 15, fontWeight: '900' }, attendingDogDetails: { color: colors.muted, fontSize: 13, marginTop: 2 }, addDogProfileCard: { backgroundColor: colors.warmWhite, borderColor: colors.brown, borderRadius: 13, borderWidth: 1, marginTop: 10, padding: 13 }, addDogProfileTitle: { color: colors.forest, fontSize: 15, fontWeight: '900' }, addDogProfileText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 3 }, dogFeeText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 10, textAlign: 'center' }, estimateRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginTop: 18 }, estimateLabel: { color: colors.muted, fontSize: 14, fontWeight: '800' }, estimateValue: { color: colors.forest, fontSize: 21, fontWeight: '900' }, bookingButton: { alignItems: 'center', backgroundColor: colors.brown, borderRadius: 14, justifyContent: 'center', marginTop: 18, minHeight: 54 }, bookingButtonText: { color: colors.warmWhite, fontSize: 16, fontWeight: '900' }, buttonDisabled: { opacity: 0.55 },
   courtesyVisitCard: { backgroundColor: colors.warmWhite, borderColor: '#91B58D', borderRadius: 14, borderWidth: 1, marginTop: 15, padding: 12 }, courtesyVisitTitle: { color: colors.forest, fontSize: 15, fontWeight: '900' }, courtesyVisitText: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 3 }, courtesyVisitLimit: { color: colors.brown, fontSize: 12, fontWeight: '800', lineHeight: 18, marginTop: 8 }, courtesyVisitOption: { borderColor: colors.border, borderRadius: 10, borderWidth: 1, marginTop: 10, padding: 10 }, courtesyVisitOptionSelected: { backgroundColor: colors.lightGreen, borderColor: colors.forest, borderWidth: 2 }, courtesyVisitOptionTitle: { color: colors.forest, fontSize: 13, fontWeight: '900' }, courtesyVisitOptionText: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 3 }, courtesyVisitStatus: { color: colors.muted, fontSize: 12, fontStyle: 'italic', lineHeight: 18, marginTop: 10 }, courtesyVisitUnavailable: { backgroundColor: '#FFF3D6', borderColor: '#D5B071', borderRadius: 10, borderWidth: 1, color: colors.brown, fontSize: 12, fontWeight: '800', lineHeight: 18, marginTop: 10, padding: 10 }, reservationError: { backgroundColor: '#FFF1EE', borderColor: '#B85F52', borderRadius: 12, borderWidth: 1, marginTop: 14, padding: 12 }, reservationErrorText: { color: '#8C3A31', fontSize: 13, fontWeight: '700', lineHeight: 19 }, paymentConsentText: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 10, textAlign: 'center' },
   resolutionDiscountCard: { backgroundColor: colors.warmWhite, borderColor: '#D5B071', borderRadius: 14, borderWidth: 1, marginTop: 15, padding: 12 }, resolutionDiscountTitle: { color: colors.forest, fontSize: 15, fontWeight: '900' }, resolutionDiscountText: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 3 }, resolutionDiscountOption: { borderColor: colors.border, borderRadius: 10, borderWidth: 1, marginTop: 10, padding: 10 }, resolutionDiscountOptionSelected: { backgroundColor: '#FFF3D6', borderColor: colors.brown, borderWidth: 2 }, resolutionDiscountOptionTitle: { color: colors.brown, fontSize: 13, fontWeight: '900' }, resolutionDiscountOptionText: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 3 }, estimateAmounts: { alignItems: 'flex-end' }, estimateOriginalValue: { color: colors.muted, fontSize: 12, fontWeight: '800', textDecorationLine: 'line-through' },
-  loyaltyPassSection: { backgroundColor: colors.warmWhite, borderColor: '#B9CFAF', borderRadius: 15, borderWidth: 1, marginBottom: 18, padding: 14 },
+  loyaltyPassSection: { backgroundColor: colors.warmWhite, borderColor: '#B9CFAF', borderRadius: 15, borderWidth: 1, marginBottom: 18, marginTop: 24, padding: 14 },
   loyaltyPassEyebrow: { color: colors.brown, fontSize: 10, fontWeight: '900', letterSpacing: 1.1 },
   loyaltyPassTitle: { color: colors.forest, fontSize: 18, fontWeight: '900', marginTop: 5 },
   loyaltyPassIntro: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 5 },

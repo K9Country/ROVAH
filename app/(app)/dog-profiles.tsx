@@ -113,14 +113,18 @@ export default function DogProfilesScreen() {
 
   const uploadDogPhoto = async (dogId: string, asset: ImagePicker.ImagePickerAsset) => {
     if (!session?.user.id) return;
-    const upload = await prepareImageUpload(asset, { maxDimension: 768, compress: 0.78 });
-    const photoPath = `${session.user.id}/${dogId}.${upload.extension}`;
+    const upload = await prepareImageUpload(asset, { maxDimension: 768, compress: 0.78, useSourceFileOnWeb: true });
+    // Give each replacement a new path so the browser cannot reuse an older cached image.
+    const photoPath = `${session.user.id}/${dogId}-${Date.now()}.${upload.extension}`;
     const existingPhotoPath = dogs.find((dog) => dog.id === dogId)?.photo_path;
     const { error: uploadError } = await supabase.storage.from('dog-profile-images').upload(photoPath, upload.arrayBuffer, { contentType: upload.contentType, upsert: true });
     if (uploadError) throw uploadError;
     const { error: profileError } = await supabase.from('dog_profiles').update({ photo_path: photoPath }).eq('id', dogId).eq('user_id', session.user.id);
     if (profileError) throw profileError;
     if (existingPhotoPath && existingPhotoPath !== photoPath) await supabase.storage.from('dog-profile-images').remove([existingPhotoPath]);
+    const { data: signedPhoto, error: signedPhotoError } = await supabase.storage.from('dog-profile-images').createSignedUrl(photoPath, 60 * 60);
+    if (signedPhotoError) throw signedPhotoError;
+    return { photoPath, photoUrl: signedPhoto.signedUrl };
   };
 
   const synchronizeDogCount = async (dogCount: number) => {
@@ -160,7 +164,12 @@ export default function DogProfilesScreen() {
       let photoUploadMessage = '';
       if (selectedPhoto) {
         try {
-          await uploadDogPhoto(savedDog.id, selectedPhoto);
+          const savedPhoto = await uploadDogPhoto(savedDog.id, selectedPhoto);
+          if (savedPhoto) {
+            setDogs((currentDogs) => currentDogs.map((dog) => dog.id === savedDog.id
+              ? { ...dog, photo_path: savedPhoto.photoPath, photo_url: savedPhoto.photoUrl }
+              : dog));
+          }
         } catch (photoError) {
           console.error('Unable to upload dog photo:', photoError);
           photoUploadMessage = 'Your dog profile was saved, but the photo could not be uploaded. You can add it later by editing this profile.';

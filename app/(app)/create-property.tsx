@@ -611,7 +611,7 @@ function ToggleRow({
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.cream },
   keyboardView: { flex: 1 },
-  container: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40 },
+  container: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 96 },
   centeredState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
   stateTitle: { color: colors.forest, fontSize: 24, fontWeight: '900', textAlign: 'center' },
   stateText: { color: colors.muted, fontSize: 15, lineHeight: 22, marginTop: 12, textAlign: 'center' },

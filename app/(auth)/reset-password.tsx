@@ -5,6 +5,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -84,7 +85,7 @@ export default function ResetPasswordScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboardView}>
-        <View style={styles.container}>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <Text style={styles.eyebrow}>{isAdministrator ? 'ADMINISTRATOR ACCESS' : 'ACCOUNT HELP'}</Text>
           <Text style={styles.title}>Choose a new password</Text>
           <Text style={styles.description}>Create a new password for your {isAdministrator ? 'ROVAH administrator' : 'ROVAH'} account.</Text>
@@ -108,14 +109,14 @@ export default function ResetPasswordScreen() {
           ) : null}
 
           {!isCheckingLink ? <Pressable accessibilityRole="button" onPress={() => router.replace((isAdministrator ? '/forgot-password?intent=admin' : '/forgot-password') as never)} style={styles.backButton}><Text style={styles.backButtonText}>{isRecoveryReady ? 'Cancel and return to sign in' : 'Request a new reset link'}</Text></Pressable> : null}
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.cream }, keyboardView: { flex: 1 }, container: { flex: 1, justifyContent: 'center', paddingHorizontal: 28 },
+  safeArea: { flex: 1, backgroundColor: colors.cream }, keyboardView: { flex: 1 }, container: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 32 },
   eyebrow: { color: colors.brown, fontSize: 13, fontWeight: '900', letterSpacing: 1.1 }, title: { color: colors.forest, fontFamily: typography.display, fontSize: 30, fontWeight: '900', marginTop: 8 }, description: { color: colors.muted, fontSize: 16, lineHeight: 24, marginTop: 10 },
   loader: { marginTop: 32 }, label: { color: colors.forest, fontSize: 15, fontWeight: '800', marginTop: 20 }, input: { backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 14, borderWidth: 1, color: colors.forest, fontSize: 16, marginTop: 8, minHeight: 56, paddingHorizontal: 16 },
   showPasswordButton: { alignSelf: 'flex-start', justifyContent: 'center', marginTop: 4, minHeight: 38 }, showPasswordText: { color: colors.brown, fontSize: 14, fontWeight: '800', textDecorationLine: 'underline' },

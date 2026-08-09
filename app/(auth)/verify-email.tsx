@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '../../constants/theme';
@@ -52,7 +52,7 @@ export default function VerifyEmailScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
+      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         <Text style={styles.title}>Check your email</Text>
         <Text style={styles.description}>
           {resent === 'true' ? 'We sent a fresh confirmation email to:' : 'We sent a confirmation email to:'}
@@ -81,14 +81,14 @@ export default function VerifyEmailScreen() {
         <Pressable accessibilityRole="button" onPress={() => router.replace(isHost ? '/sign-in?intent=host' : '/sign-in')} style={styles.signInButton}>
           <Text style={styles.signInText}>Return to sign in</Text>
         </Pressable>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.cream },
-  container: { alignItems: 'center', flex: 1, justifyContent: 'center', paddingHorizontal: 28 },
+  container: { alignItems: 'center', flexGrow: 1, justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 32 },
   title: { color: colors.forest, fontSize: 29, fontWeight: '900', textAlign: 'center' },
   description: { color: colors.muted, fontSize: 16, lineHeight: 23, marginTop: 12, textAlign: 'center' },
   email: { color: colors.forest, fontSize: 16, fontWeight: '800', marginTop: 8, textAlign: 'center' },

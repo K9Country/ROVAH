@@ -922,7 +922,7 @@ function DashboardAction({
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.cream },
-  container: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40 },
+  container: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 96 },
   centeredState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
   eyebrow: { color: colors.brown, fontSize: 12, fontWeight: '900', letterSpacing: 1.4, marginBottom: 7 },
   title: { color: colors.forest, fontSize: 30, fontWeight: '900', lineHeight: 36, marginBottom: 10 },

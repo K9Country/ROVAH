@@ -751,7 +751,7 @@ const styles = StyleSheet.create({
   // artwork blends directly into the profile form without a visible edge.
   safeArea: { flex: 1, backgroundColor: '#F5EDE7' },
   keyboardView: { flex: 1, backgroundColor: '#F5EDE7' },
-  container: { backgroundColor: '#F5EDE7', paddingHorizontal: 24, paddingTop: 0, paddingBottom: 36 },
+  container: { backgroundColor: '#F5EDE7', paddingHorizontal: 24, paddingTop: 0, paddingBottom: 96 },
   centeredState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   stateText: { color: colors.muted, fontSize: 15, marginTop: 14 },
   hostHeroBleed: { alignSelf: 'stretch', marginHorizontal: -24, marginBottom: 24 },

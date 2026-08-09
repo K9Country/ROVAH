@@ -54,6 +54,7 @@ const amenityFilters = [
   { code: 'restroom', label: 'Restroom' },
   { code: 'parking', label: 'Parking' },
   { code: 'poop_bags', label: '💩 Poop bags' },
+  { code: 'trash_can', label: 'Trash can' },
   { code: 'wheelchair_accessible', label: 'Wheelchair accessible' },
 ] as const;
 
@@ -86,6 +87,10 @@ export default function SearchScreen() {
   const [requiresFullFence, setRequiresFullFence] = useState(false);
   const [minimumFenceHeight, setMinimumFenceHeight] = useState(0);
   const [minimumAcreage, setMinimumAcreage] = useState(0);
+  const [maximumHourlyRate, setMaximumHourlyRate] = useState(0);
+  const [minimumRating, setMinimumRating] = useState(0);
+  const [hasSavedSearchPreferences, setHasSavedSearchPreferences] = useState(false);
+  const [isSavingSearchPreferences, setIsSavingSearchPreferences] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(
@@ -123,6 +128,10 @@ export default function SearchScreen() {
         (property.fence_height_feet ?? 0) >= minimumFenceHeight;
       const matchesAcreage =
         minimumAcreage === 0 || (property.acreage ?? 0) >= minimumAcreage;
+      const matchesPrice =
+        maximumHourlyRate === 0 || property.price_per_hour <= maximumHourlyRate;
+      const matchesRating =
+        minimumRating === 0 || (property.average_rating ?? 0) >= minimumRating;
       const matchesAmenities = selectedAmenities.every((amenity) =>
         property.amenities.includes(amenity)
       );
@@ -132,6 +141,8 @@ export default function SearchScreen() {
         matchesFence &&
         matchesFenceHeight &&
         matchesAcreage &&
+        matchesPrice &&
+        matchesRating &&
         matchesAmenities
       );
     });
@@ -146,6 +157,8 @@ export default function SearchScreen() {
   }, [
     minimumAcreage,
     minimumFenceHeight,
+    maximumHourlyRate,
+    minimumRating,
     nearbyPropertyIds,
     normalizedQuery,
     properties,
@@ -155,6 +168,42 @@ export default function SearchScreen() {
   ]);
 
   const memberId = isMember ? session?.user.id : undefined;
+
+  useEffect(() => {
+    let isActive = true;
+
+    const loadSavedSearchPreferences = async () => {
+      if (!memberId) {
+        if (isActive) setHasSavedSearchPreferences(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('member_search_preferences')
+        .select('selected_amenities, requires_full_fence, minimum_fence_height, minimum_acreage, maximum_hourly_rate, minimum_rating')
+        .eq('user_id', memberId)
+        .maybeSingle();
+
+      if (!isActive || error || !data) {
+        if (isActive) setHasSavedSearchPreferences(false);
+        return;
+      }
+
+      setSelectedAmenities(data.selected_amenities ?? []);
+      setRequiresFullFence(data.requires_full_fence);
+      setMinimumFenceHeight(Number(data.minimum_fence_height ?? 0));
+      setMinimumAcreage(Number(data.minimum_acreage ?? 0));
+      setMaximumHourlyRate(Number(data.maximum_hourly_rate ?? 0));
+      setMinimumRating(Number(data.minimum_rating ?? 0));
+      setHasSavedSearchPreferences(true);
+    };
+
+    void loadSavedSearchPreferences();
+
+    return () => {
+      isActive = false;
+    };
+  }, [memberId]);
 
   const loadProperties = useCallback(async () => {
     setErrorMessage(null);
@@ -445,7 +494,9 @@ export default function SearchScreen() {
     selectedAmenities.length +
     Number(requiresFullFence) +
     Number(minimumFenceHeight > 0) +
-    Number(minimumAcreage > 0);
+    Number(minimumAcreage > 0) +
+    Number(maximumHourlyRate > 0) +
+    Number(minimumRating > 0);
 
   const toggleAmenity = (amenity: string) => {
     setSelectedAmenities((current) =>
@@ -460,6 +511,54 @@ export default function SearchScreen() {
     setRequiresFullFence(false);
     setMinimumFenceHeight(0);
     setMinimumAcreage(0);
+    setMaximumHourlyRate(0);
+    setMinimumRating(0);
+  };
+
+  const saveSearchPreferences = async () => {
+    if (!memberId) {
+      Alert.alert(
+        'Sign in to save your search',
+        'Create or sign in to a member account to save search preferences for future visits.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Sign in', onPress: () => router.push('/sign-in') },
+        ]
+      );
+      return;
+    }
+
+    try {
+      setIsSavingSearchPreferences(true);
+      const { error } = await supabase.from('member_search_preferences').upsert(
+        {
+          user_id: memberId,
+          selected_amenities: selectedAmenities,
+          requires_full_fence: requiresFullFence,
+          minimum_fence_height: minimumFenceHeight,
+          minimum_acreage: minimumAcreage,
+          maximum_hourly_rate: maximumHourlyRate,
+          minimum_rating: minimumRating,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' }
+      );
+
+      if (error) throw error;
+
+      setHasSavedSearchPreferences(true);
+      Alert.alert(
+        'Search preferences saved',
+        'ROVAH will use these filters whenever you return to search. You can change or reset them anytime.'
+      );
+    } catch {
+      Alert.alert(
+        'Unable to save preferences',
+        'Your current filters are still active. Please try saving again.'
+      );
+    } finally {
+      setIsSavingSearchPreferences(false);
+    }
   };
 
   const toggleFavorite = async (propertyId: string) => {
@@ -790,6 +889,12 @@ export default function SearchScreen() {
                 </Text>
               ) : null}
 
+              {hasSavedSearchPreferences ? (
+                <Text style={styles.savedSearchHint}>
+                  Your saved search preferences are applied. Open Filter to update them.
+                </Text>
+              ) : null}
+
             </View>
             </View>
           </>
@@ -868,7 +973,7 @@ export default function SearchScreen() {
             <View style={styles.filterHeader}>
               <View>
                 <Text style={styles.filterEyebrow}>REFINE YOUR SEARCH</Text>
-                <Text style={styles.filterTitle}>Filters</Text>
+                <Text style={styles.filterTitle}>Filter search</Text>
               </View>
               <Pressable
                 accessibilityLabel="Close filters"
@@ -881,7 +986,7 @@ export default function SearchScreen() {
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.filterSectionTitle}>Safety</Text>
+              <Text style={styles.filterSectionTitle}>Fencing</Text>
               <View style={styles.filterChipRow}>
                 <FilterChip
                   label="Fully fenced"
@@ -896,6 +1001,22 @@ export default function SearchScreen() {
                     onPress={() =>
                       setMinimumFenceHeight((current) =>
                         current === height ? 0 : height
+                      )
+                    }
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.filterSectionTitle}>Guest rating</Text>
+              <View style={styles.filterChipRow}>
+                {[4, 4.5, 4.8].map((rating) => (
+                  <FilterChip
+                    key={rating}
+                    label={`${rating}+`}
+                    selected={minimumRating === rating}
+                    onPress={() =>
+                      setMinimumRating((current) =>
+                        current === rating ? 0 : rating
                       )
                     }
                   />
@@ -940,7 +1061,7 @@ export default function SearchScreen() {
 
               <Text style={styles.filterSectionTitle}>Property size</Text>
               <View style={styles.filterChipRow}>
-                {[0.25, 1, 5].map((acreage) => (
+                {[0.25, 0.5, 1, 2, 5, 10].map((acreage) => (
                   <FilterChip
                     key={acreage}
                     label={`${acreage}+ ${acreage === 1 ? 'acre' : 'acres'}`}
@@ -954,7 +1075,39 @@ export default function SearchScreen() {
                 ))}
               </View>
 
+              <Text style={styles.filterSectionTitle}>Hourly price</Text>
+              <View style={styles.filterChipRow}>
+                {[10, 15, 20, 30, 50].map((price) => (
+                  <FilterChip
+                    key={price}
+                    label={`Up to $${price}`}
+                    selected={maximumHourlyRate === price}
+                    onPress={() =>
+                      setMaximumHourlyRate((current) =>
+                        current === price ? 0 : price
+                      )
+                    }
+                  />
+                ))}
+              </View>
+
             </ScrollView>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ busy: isSavingSearchPreferences }}
+              disabled={isSavingSearchPreferences}
+              onPress={() => void saveSearchPreferences()}
+              style={[styles.saveSearchPreferencesButton, isSavingSearchPreferences && styles.disabledButton]}
+            >
+              {isSavingSearchPreferences ? (
+                <ActivityIndicator color={colors.forest} />
+              ) : (
+                <Text style={styles.saveSearchPreferencesText}>
+                  {hasSavedSearchPreferences ? 'Update my saved search' : 'Save as my search preferences'}
+                </Text>
+              )}
+            </Pressable>
 
             <View style={styles.filterActions}>
               <Pressable
@@ -1148,6 +1301,14 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
 
+  savedSearchHint: {
+    color: colors.olive,
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 18,
+    marginTop: 8,
+  },
+
   searchPanelActions: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -1270,6 +1431,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     marginTop: 18,
+  },
+
+  saveSearchPreferencesButton: {
+    alignItems: 'center',
+    borderColor: colors.forest,
+    borderRadius: 13,
+    borderWidth: 1,
+    justifyContent: 'center',
+    marginTop: 16,
+    minHeight: 48,
+  },
+
+  saveSearchPreferencesText: {
+    color: colors.forest,
+    fontSize: 14,
+    fontWeight: '900',
+  },
+
+  disabledButton: {
+    opacity: 0.6,
   },
 
   clearFiltersButton: {

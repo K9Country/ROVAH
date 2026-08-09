@@ -1,5 +1,6 @@
 export type ReviewDirection = 'guest_to_host' | 'host_to_guest';
 export type ReviewAnswer = 'yes' | 'no' | 'not_sure';
+export type ExposureAnswer = 'not_listed' | 'rarely' | 'sometimes' | 'often';
 
 export type BookingReview = {
   id: string;
@@ -15,6 +16,9 @@ export type BookingReview = {
   cleanliness: ReviewAnswer;
   property_matches_listing: 'yes' | 'no' | null;
   would_book_again: 'yes' | 'no' | null;
+  other_dogs_exposure: ExposureAnswer;
+  other_people_exposure: ExposureAnswer;
+  other_animals_exposure: ExposureAnswer;
   nearby_distractions: string[];
   unexpected_encounters: string;
   photo_urls: string[];

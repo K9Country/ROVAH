@@ -5,6 +5,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -91,7 +92,7 @@ export default function AdministratorSignInScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboardView}>
-        <View style={styles.container}>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <Text style={styles.eyebrow}>ADMINISTRATOR ACCESS</Text>
           <Text style={styles.title}>Administrator sign in</Text>
           <Text style={styles.description}>Use your ROVAH administrator email to review host and site submissions.</Text>
@@ -140,7 +141,7 @@ export default function AdministratorSignInScreen() {
           <Pressable accessibilityRole="button" disabled={isBusy} onPress={() => router.replace('/choose-path' as never)} style={styles.returnButton}>
             <Text style={styles.returnButtonText}>Return to Choose Path</Text>
           </Pressable>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -149,7 +150,7 @@ export default function AdministratorSignInScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.cream },
   keyboardView: { flex: 1 },
-  container: { flex: 1, justifyContent: 'center', paddingHorizontal: 28 },
+  container: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 32 },
   eyebrow: { color: colors.brown, fontSize: 13, fontWeight: '900', letterSpacing: 1.1 },
   title: { color: colors.forest, fontFamily: typography.display, fontSize: 30, fontWeight: '900', marginTop: 8 },
   description: { color: colors.muted, fontSize: 16, lineHeight: 24, marginTop: 10 },
