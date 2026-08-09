@@ -23,6 +23,7 @@ import { prepareImageUpload } from '../../../lib/image-upload';
 import { supabase } from '../../../lib/supabase';
 import { ensureMessagingSession } from '../../../lib/anonymous-session';
 import { formatMessageTimestamp, getUnreadMessageIds, markConversationRead } from '../../../lib/messaging';
+import { containsRestrictedMessageContent } from '../../../lib/message-content-policy';
 import { useAuth } from '../../../services/auth-context';
 import type { MessageReaction, MessageReactionKind, PropertyConversation, PropertyMessage } from '../../../types/messaging';
 
@@ -322,6 +323,11 @@ export default function PropertyMessageThreadScreen() {
 
   const sendMessage = async () => {
     if (!conversation || !activeUserId || !draft.trim() || isSending) return;
+
+    if (containsRestrictedMessageContent(draft.trim())) {
+      Alert.alert('Message not sent', 'For everyone’s safety, please keep communication in ROVAH.');
+      return;
+    }
 
     try {
       setIsSending(true);
