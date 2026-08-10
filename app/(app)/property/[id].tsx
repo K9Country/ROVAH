@@ -824,7 +824,7 @@ export default function PropertyDetailsScreen() {
           <GooglePropertyMap address={mapAddress} dom={{ scrollEnabled: false, style: styles.embeddedMap }} />
         </View>
         <View style={styles.bookingCard}>
-          <Text style={styles.bookingEyebrow}>START YOUR BOOKING</Text><Text style={styles.bookingTitle}>Reserve this private space</Text>
+          <Text style={styles.bookingEyebrow}>TIME TO UNLEASH</Text><Text style={styles.bookingTitle}>Book this private space</Text>
           {needsGuestProfile ? <Pressable accessibilityRole="button" onPress={() => router.push(`/profile?returnTo=/property/${property.id}` as never)} style={styles.profileRequiredCard}><Text style={styles.profileRequiredTitle}>Complete your guest profile before reserving</Text><Text style={styles.profileRequiredText}>Add your private contact and dog details once, then return here to finish this reservation.</Text><Text style={styles.profileRequiredLink}>Complete guest profile →</Text></Pressable> : null}
           {property.is_temporarily_closed ? <Text style={styles.temporarilyClosedText}>This private space is temporarily closed and is not accepting new reservations.</Text> : null}
           <Text style={styles.fieldLabel}>Select attending dogs</Text>
@@ -919,8 +919,8 @@ export default function PropertyDetailsScreen() {
             <Pressable disabled={property.is_temporarily_closed || isBooking || isDogProfilesLoading || subscriptionDurationUnsupported || courtesyVisitRequiresOneHour} onPress={reserveSpace} style={[styles.bookingButton, (property.is_temporarily_closed || isBooking || isDogProfilesLoading || subscriptionDurationUnsupported || courtesyVisitRequiresOneHour) && styles.buttonDisabled]}>{isBooking ? <ActivityIndicator color={colors.warmWhite} /> : <Text style={styles.bookingButtonText}>{courtesyVisitRequiresOneHour ? 'Choose a one-hour visit to continue' : !bookingDate ? 'Choose a date to continue' : !startTime ? 'Choose a start time to continue' : !endTime ? 'Choose an end time to continue' : !selectedDogIds.length ? 'Select attending dogs to continue' : selectedLoyaltyPassOffer && !selectedPassHasEnoughCredits ? 'Buy Subscription & Confirm' : 'Confirm Reservation'}</Text>}</Pressable>
           {!selectedCourtesyCreditId && reservationTotal > 0 ? <Text style={styles.paymentConsentText}>{selectedLoyaltyPassOffer ? 'By confirming, you authorize ROVAH to charge the full displayed subscription price now. It includes every dog selected above, and the credits are available after payment succeeds. Subscription purchases are not refundable.' : 'Continue to secure card entry to confirm this visit. ROVAH does not charge the card today; it charges one hour before the visit begins. Cancel in My Reservations before that cutoff: no charge is collected and no refund is needed.'}</Text> : null}
           <HostPageGuide
-            title="How to reserve this private space"
-            intro="Review the site, choose an available time, select your dogs, and confirm the reservation."
+            title="How to book this private space"
+            intro="Review the site, choose an available time, select your dogs, and confirm your booking."
             tone="forest"
             steps={[
               { title: 'Review the site', text: 'Check the details, amenities, rules, arrival information, photos, and map before booking.' },
@@ -938,7 +938,7 @@ export default function PropertyDetailsScreen() {
         <View style={styles.confirmationBackdrop}>
           <View style={styles.confirmationModal}>
             <Text style={styles.confirmationEyebrow}>{reservationConfirmation?.type === 'loyalty_pass' ? 'SUBSCRIPTION VISIT CONFIRMED' : 'COURTESY WAIVER CONFIRMED'}</Text>
-            <Text style={styles.confirmationTitle}>Your reservation is confirmed</Text>
+            <Text style={styles.confirmationTitle}>Your next Unleash is waiting</Text>
             <Text style={styles.confirmationProperty}>{property.name}</Text>
             <Text style={styles.confirmationDetails}>{reservationConfirmation?.date}</Text>
             <Text style={styles.confirmationDetails}>{reservationConfirmation?.time}</Text>

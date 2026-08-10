@@ -43,8 +43,8 @@ type SubscriptionPass = { id: string; property_id: string; credit_hours_total: n
  
 const dashboardActions: DashboardAction[] = [
 {
-  title: 'Book Your Reservation',
-  description: 'Search private properties near you.',
+  title: 'Find Your Place to Unleash',
+  description: 'Search private spaces near you.',
   icon: '🔍',
   route: '/search',
 },
@@ -357,7 +357,7 @@ export default function DashboardScreen() {
         <View style={styles.dashboardContent}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Book Your Reservation"
+          accessibilityLabel="Find Your Place to Unleash"
           onPress={() => handleNavigation('/search')}
           style={({ pressed }) => [
             styles.featureCard,
@@ -365,7 +365,7 @@ export default function DashboardScreen() {
           ]}
         >
           <View style={styles.featureContent}>
-            <Text style={styles.featureTitle}>Book Your Reservation</Text>
+            <Text style={styles.featureTitle}>Find Your Place to Unleash</Text>
             <Text style={styles.featureDescription}>
               Discover secure outdoor properties where your family and dog can relax without crowds or unfamiliar dogs.
             </Text>
@@ -569,7 +569,7 @@ export default function DashboardScreen() {
           tone="forest"
           steps={[
             { title: 'Keep profiles ready', text: 'Complete Parent Profile and add every dog that may attend a visit before you reserve.' },
-            { title: 'Find a private space', text: 'Open Book Your Reservation to browse available properties. Review the site details, rules, amenities, arrival information, and rate before choosing a visit.' },
+            { title: 'Find your place to Unleash', text: 'Open Find Your Place to Unleash to browse available private spaces. Review the site details, rules, amenities, arrival information, and rate before choosing a visit.' },
             { title: 'Choose a visit time', text: 'Select an available date, start time, end time, and every dog attending. A courtesy waiver, when available, can only be used at the host site that issued it.' },
             { title: 'Choose regular or subscription use', text: 'A regular visit is charged one hour before it starts. A subscription is paid when you purchase it, is not refundable, and provides visits only at the host site until it expires at 10:00 p.m. local site time on its final day.' },
             { title: 'Confirm and manage visits', text: 'Review the details, then confirm. Use My Reservations to see upcoming plans, completed visits, your subscription balance, or cancellations. A regular-rate visit may be cancelled more than one hour before it starts; no charge has been collected, so no refund is needed.' },

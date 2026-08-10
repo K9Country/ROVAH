@@ -168,7 +168,7 @@ export default function FavoritesScreen() {
             <Text style={styles.emptyText}>{errorMessage ?? 'Tap Follow on any private space to connect with it here.'}</Text>
             {!errorMessage ? (
               <Pressable onPress={() => router.replace('/search')} style={styles.primaryButton}>
-                <Text style={styles.primaryButtonText}>Find a Private Space</Text>
+                <Text style={styles.primaryButtonText}>Find Your Place to Unleash</Text>
               </Pressable>
             ) : null}
           </View>

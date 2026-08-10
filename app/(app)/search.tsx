@@ -814,7 +814,7 @@ export default function SearchScreen() {
           <ActivityIndicator size="large" color="#263A24" />
 
           <Text style={styles.stateText}>
-            Finding private spaces...
+            Finding places to Unleash...
           </Text>
         </View>
       </View>
@@ -842,7 +842,7 @@ export default function SearchScreen() {
             <View style={styles.searchHeaderContent}>
             <View style={styles.searchPanel}>
               <Text style={styles.inputLabel}>
-                Where do you want to go?
+                Find your place to Unleash
               </Text>
 
               <TextInput

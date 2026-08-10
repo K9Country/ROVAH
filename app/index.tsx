@@ -129,7 +129,7 @@ export default function WelcomeScreen() {
           <View style={styles.guestCard}>
             <Text style={styles.guestTitle}>I’m a Dog Owner</Text>
             <Text style={styles.guestDescription}>
-              Find, reserve, and review private dog spaces built around your dog’s needs.
+              Find your place to Unleash. Book private dog spaces built around your dog’s needs.
             </Text>
 
             <Pressable
@@ -205,11 +205,11 @@ export default function WelcomeScreen() {
 
           <View style={styles.dogNeedsList}>
             <DogNeed
-              title="Browse private properties near you"
+              title="Find your place to Unleash"
               description="Discover fully fenced yards, open fields, wooded trails, and other unique spaces."
             />
             <DogNeed
-              title="Book by the hour"
+              title="Book your Unleash"
               description="Enjoy private outdoor time without memberships or subscriptions."
             />
             <DogNeed
