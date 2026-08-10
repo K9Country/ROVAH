@@ -64,6 +64,10 @@ Deno.serve(async (req) => {
     const { type, resourceId } = await req.json() as { type?: NotificationType; resourceId?: string };
     if (!type || !resourceId) return json({ error: 'A notification type and record are required' }, 400);
 
+    // Routine ROVAH notifications are delivered by SMS to members who have
+    // actively opted in. Authentication and verification mail remain managed
+    // separately by Supabase Auth and are not affected here.
+    const emailNotificationsEnabled = false;
     const resendApiKey = Deno.env.get('RESEND_API_KEY');
 
     const fromEmail = Deno.env.get('NOTIFICATION_FROM_EMAIL') ?? 'support@rovah.dog';
@@ -116,12 +120,12 @@ Deno.serve(async (req) => {
       const guestReservationUrl = `${appUrl}/reservations?bookingId=${encodeURIComponent(booking.id)}`;
       const hostReservationUrl = `${appUrl}/host-reservations?propertyId=${encodeURIComponent(property.id)}&bookingId=${encodeURIComponent(booking.id)}`;
       const title = isSubscriptionPurchase ? 'Your subscription purchase is confirmed' : 'Your reservation is confirmed';
-      if (guestResult.user?.email) recipients.push({
+      if (emailNotificationsEnabled && guestResult.user?.email) recipients.push({
         email: guestResult.user.email,
         subject: `${isSubscriptionPurchase ? 'Subscription purchase confirmed' : 'Reservation confirmed'}: ${property.name || 'ROVAH private space'}`,
         html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>${title}</h1>${visitDetails}${subscriptionDetails}${actionLink(guestReservationUrl, 'View in ROVAH')}${facebookLink}</div>`,
       });
-      if (hostResult.user?.email) recipients.push({
+      if (emailNotificationsEnabled && hostResult.user?.email) recipients.push({
         email: hostResult.user.email,
         subject: `${isSubscriptionPurchase ? 'Subscription purchased' : 'New reservation'}: ${property.name || 'your ROVAH site'}`,
         html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>${isSubscriptionPurchase ? 'A guest purchased a subscription' : 'You have a new reservation'}</h1>${visitDetails}${subscriptionDetails}${actionLink(hostReservationUrl, 'View in ROVAH')}${facebookLink}</div>`,
@@ -171,7 +175,7 @@ Deno.serve(async (req) => {
       const messagePreview = messageText
         ? `<div style="background:#f3f0e7;border-radius:8px;margin:16px 0;padding:14px">${escapeHtml(messageText).replace(/\n/g, '<br />')}</div>`
         : '<p><em>A photo was shared. Open the conversation in ROVAH to view it.</em></p>';
-      if (recipientResult.user?.email) recipients.push({
+      if (emailNotificationsEnabled && recipientResult.user?.email) recipients.push({
         email: recipientResult.user.email,
         subject: `New ROVAH message about ${property?.name || 'your reservation'}`,
         html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>You have a new message</h1><p>You have a new message about ${siteName} in ROVAH.</p><p><strong>Message:</strong></p>${messagePreview}${actionLink(messagesUrl, 'Reply in ROVAH')}</div>${facebookLink}`,
@@ -205,7 +209,7 @@ Deno.serve(async (req) => {
         recipient: administratorPhone,
         body: `ROVAH: New host profile created by ${hostSmsName}. Review: ${appUrl}/admin`,
       });
-      recipients.push({
+      if (emailNotificationsEnabled) recipients.push({
         email: administratorEmail,
         subject: 'New ROVAH host profile created',
         html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>A new host profile was created</h1><p><strong>${hostName}</strong> created a host profile (${hostEmail}).</p><p><a href="${appUrl}/admin">Open administrator review</a></p></div>`,
