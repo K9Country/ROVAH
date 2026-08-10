@@ -65,13 +65,12 @@ Deno.serve(async (req) => {
     if (!type || !resourceId) return json({ error: 'A notification type and record are required' }, 400);
 
     const resendApiKey = Deno.env.get('RESEND_API_KEY');
-    if (!resendApiKey) return json({ ok: true, sent: false, reason: 'mail_not_configured' });
 
     const fromEmail = Deno.env.get('NOTIFICATION_FROM_EMAIL') ?? 'support@rovah.dog';
     const administratorEmail = Deno.env.get('ADMIN_NOTIFICATION_TO_EMAIL') ?? 'steve.myers@rovah.dog';
     const appUrl = (Deno.env.get('APP_URL') ?? 'https://rovah.dog').replace(/\/$/, '');
     const recipients: Array<{ email: string; subject: string; html: string }> = [];
-    let hostProfileSms: string | null = null;
+    const smsNotifications: Array<{ recipient: string; body: string }> = [];
 
     if (type === 'reservation_created') {
       const { data: booking, error } = await service
@@ -83,8 +82,21 @@ Deno.serve(async (req) => {
       const property = Array.isArray(booking.properties) ? booking.properties[0] : booking.properties;
       if (!property || (!isTrustedServiceCall && user?.id !== booking.guest_id && user?.id !== property.host_id)) return json({ error: 'Unauthorized' }, 403);
 
-      const { data: guestResult } = await service.auth.admin.getUserById(booking.guest_id);
-      const { data: hostResult } = await service.auth.admin.getUserById(property.host_id);
+      const [
+        { data: guestResult },
+        { data: hostResult },
+        { data: hostProfile },
+        { data: hostSmsPreference },
+      ] = await Promise.all([
+        service.auth.admin.getUserById(booking.guest_id),
+        service.auth.admin.getUserById(property.host_id),
+        service.from('host_profiles').select('phone').eq('user_id', property.host_id).maybeSingle(),
+        service
+          .from('sms_notification_preferences')
+          .select('sms_updates, consented_phone, opted_out_at')
+          .eq('user_id', property.host_id)
+          .maybeSingle(),
+      ]);
       const siteName = escapeHtml(property.name || 'your private space');
       const offer = Array.isArray(booking.loyalty_pass_offers) ? booking.loyalty_pass_offers[0] : booking.loyalty_pass_offers;
       const isSubscriptionPurchase = booking.payment_provider === 'loyalty_pass_purchase';
@@ -114,6 +126,20 @@ Deno.serve(async (req) => {
         subject: `${isSubscriptionPurchase ? 'Subscription purchased' : 'New reservation'}: ${property.name || 'your ROVAH site'}`,
         html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>${isSubscriptionPurchase ? 'A guest purchased a subscription' : 'You have a new reservation'}</h1>${visitDetails}${subscriptionDetails}${actionLink(hostReservationUrl, 'View in ROVAH')}${facebookLink}</div>`,
       });
+
+      const hostPhone = toE164(hostProfile?.phone ?? '');
+      const consentedHostPhone = toE164(hostSmsPreference?.consented_phone ?? '');
+      if (!isSubscriptionPurchase
+        && booking.status === 'confirmed'
+        && hostPhone
+        && hostSmsPreference?.sms_updates
+        && !hostSmsPreference.opted_out_at
+        && hostPhone === consentedHostPhone) {
+        smsNotifications.push({
+          recipient: hostPhone,
+          body: `ROVAH: New reservation at ${property.name || 'your private space'} for ${friendlyDate(booking.start_at, siteTimeZone)}. Open ROVAH for details. Reply STOP to opt out or HELP for help.`,
+        });
+      }
     }
 
     if (type === 'message_created') {
@@ -126,7 +152,18 @@ Deno.serve(async (req) => {
       const conversation = Array.isArray(message.property_conversations) ? message.property_conversations[0] : message.property_conversations;
       if (!conversation) return json({ error: 'Conversation not found' }, 404);
       const recipientId = message.sender_id === conversation.guest_id ? conversation.host_id : conversation.guest_id;
-      const { data: recipientResult } = await service.auth.admin.getUserById(recipientId);
+      const isHostRecipient = recipientId === conversation.host_id;
+      const [{ data: recipientResult }, { data: smsPreference }, { data: recipientProfile }] = await Promise.all([
+        service.auth.admin.getUserById(recipientId),
+        service
+          .from('sms_notification_preferences')
+          .select('sms_updates, consented_phone, opted_out_at')
+          .eq('user_id', recipientId)
+          .maybeSingle(),
+        isHostRecipient
+          ? service.from('host_profiles').select('phone').eq('user_id', recipientId).maybeSingle()
+          : service.from('guest_profiles').select('phone').eq('user_id', recipientId).maybeSingle(),
+      ]);
       const property = Array.isArray(conversation.properties) ? conversation.properties[0] : conversation.properties;
       const siteName = escapeHtml(property?.name || 'a ROVAH private space');
       const messagesUrl = `${appUrl}/messages/${encodeURIComponent(conversation.property_id)}?conversationId=${encodeURIComponent(conversation.id)}`;
@@ -139,6 +176,18 @@ Deno.serve(async (req) => {
         subject: `New ROVAH message about ${property?.name || 'your reservation'}`,
         html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>You have a new message</h1><p>You have a new message about ${siteName} in ROVAH.</p><p><strong>Message:</strong></p>${messagePreview}${actionLink(messagesUrl, 'Reply in ROVAH')}</div>${facebookLink}`,
       });
+
+      const recipientPhone = toE164(recipientProfile?.phone ?? '');
+      const consentedRecipientPhone = toE164(smsPreference?.consented_phone ?? '');
+      if (recipientPhone
+        && smsPreference?.sms_updates
+        && !smsPreference.opted_out_at
+        && recipientPhone === consentedRecipientPhone) {
+        smsNotifications.push({
+          recipient: recipientPhone,
+          body: `ROVAH: You have a new message about ${property?.name || 'your private space'}. Open ROVAH to read and reply. Reply STOP to opt out or HELP for help.`,
+        });
+      }
     }
 
     if (type === 'host_profile_created') {
@@ -151,7 +200,11 @@ Deno.serve(async (req) => {
       const hostName = escapeHtml(hostProfile?.full_name || user.email || 'A new host');
       const hostEmail = escapeHtml(hostProfile?.email || user.email || 'No email available');
       const hostSmsName = (hostProfile?.full_name || user.email || 'A new host').replace(/\s+/g, ' ').trim();
-      hostProfileSms = `ROVAH: New host profile created by ${hostSmsName}. Review: ${appUrl}/admin`;
+      const administratorPhone = toE164(Deno.env.get('ADMIN_NOTIFICATION_TO_PHONE') ?? '');
+      if (administratorPhone) smsNotifications.push({
+        recipient: administratorPhone,
+        body: `ROVAH: New host profile created by ${hostSmsName}. Review: ${appUrl}/admin`,
+      });
       recipients.push({
         email: administratorEmail,
         subject: 'New ROVAH host profile created',
@@ -160,6 +213,10 @@ Deno.serve(async (req) => {
     }
 
     for (const recipient of recipients) {
+      if (!resendApiKey) {
+        console.error('Email notification is not configured');
+        break;
+      }
       const normalizedEmail = recipient.email.trim().toLowerCase();
       if (!normalizedEmail) continue;
       const { error: logError } = await service.from('app_email_notifications').insert({
@@ -183,15 +240,14 @@ Deno.serve(async (req) => {
       }
     }
 
-    if (hostProfileSms) {
-      const administratorPhone = toE164(Deno.env.get('ADMIN_NOTIFICATION_TO_PHONE') ?? '');
+    for (const smsNotification of smsNotifications) {
       const accountSid = Deno.env.get('TWILIO_ACCOUNT_SID');
       const authToken = Deno.env.get('TWILIO_AUTH_TOKEN');
       const from = toE164(Deno.env.get('TWILIO_FROM_NUMBER') ?? '');
-      if (!administratorPhone || !accountSid || !authToken || !from) {
-        console.error('Administrator SMS notification is not configured');
+      if (!accountSid || !authToken || !from) {
+        console.error('SMS notification is not configured');
       } else {
-        const smsRecipient = `sms:${administratorPhone}`;
+        const smsRecipient = `sms:${smsNotification.recipient}`;
         const { error: smsLogError } = await service.from('app_email_notifications').insert({
           event_type: type,
           resource_id: resourceId,
@@ -207,10 +263,10 @@ Deno.serve(async (req) => {
                 Authorization: `Basic ${btoa(`${accountSid}:${authToken}`)}`,
                 'Content-Type': 'application/x-www-form-urlencoded',
               },
-              body: new URLSearchParams({ To: administratorPhone, From: from, Body: hostProfileSms }),
+              body: new URLSearchParams({ To: smsNotification.recipient, From: from, Body: smsNotification.body }),
             });
             if (!response.ok) {
-              console.error('Twilio rejected administrator notification', await response.text());
+              console.error('Twilio rejected SMS notification', await response.text());
               await service.from('app_email_notifications').delete().eq('event_type', type).eq('resource_id', resourceId).eq('recipient_email', smsRecipient);
             }
           }
