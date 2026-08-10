@@ -157,7 +157,7 @@ export default function FavoritesScreen() {
         keyExtractor={(item) => item.id}
         ListHeaderComponent={
           <>
-            <Text style={styles.title}>Sites I Follow</Text>
+            <Text style={styles.title}>Favorite Places to Unleash</Text>
             <Text style={styles.description}>Keep up with private spaces where your dog loves to Unleash.</Text>
           </>
         }
@@ -175,7 +175,7 @@ export default function FavoritesScreen() {
         }
         ListFooterComponent={
           <HostPageGuide
-            title="How to use Sites I Follow"
+            title="How to use Favorite Places"
             intro="Keep private spaces where your dog loves to Unleash in one easy list."
             tone="forest"
             steps={[

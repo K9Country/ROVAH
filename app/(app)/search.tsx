@@ -939,14 +939,14 @@ export default function SearchScreen() {
         }
         ListFooterComponent={
           <HostPageGuide
-            title="How to search private spaces"
-            intro="Use this page to find a private space that fits your dog and visit plans."
+            title="How to find your place to Unleash"
+            intro="Use this page to find a private space that fits your dog and the Unleash you have in mind."
             tone="forest"
             steps={[
               { title: 'Search your area', text: 'Enter a city, ZIP code, or property name. You can also use your current location.' },
               { title: 'Use filters', text: 'Open Search Filter to narrow results by fencing, size, amenities, or other site features.' },
-              { title: 'Open a listing', text: 'Review photos, rules, amenities, host details, local time, and available dates before reserving.' },
-              { title: 'Follow a favorite', text: 'Tap the heart on a listing to save it to Sites I Follow for a future visit.' },
+              { title: 'Open a listing', text: 'Review photos, rules, amenities, host details, local time, and available dates before booking.' },
+              { title: 'Follow a favorite', text: 'Tap the heart on a listing to save it to Favorite Places for a future Unleash.' },
             ]}
           />
         }

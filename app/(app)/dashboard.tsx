@@ -462,8 +462,8 @@ export default function DashboardScreen() {
         <View style={styles.memoriesSection}>
           <View style={styles.memoriesHeader}>
             <View style={styles.memoriesCopy}>
-              <Text style={styles.memoriesTitle}>Memories</Text>
-              <Text style={styles.memoriesDescription}>Keep favorite moments from visits with your pet.</Text>
+              <Text style={styles.memoriesTitle}>Unleashed Memories</Text>
+              <Text style={styles.memoriesDescription}>Keep your favorite Unleashed moments from visits with your dog.</Text>
             </View>
             <Pressable
               accessibilityLabel="Upload memory photos"
@@ -501,7 +501,7 @@ export default function DashboardScreen() {
               onPress={() => void loadMemories()}
               style={styles.memoriesEmpty}
             >
-              <Text style={styles.memoriesEmptyText}>View your saved memory photos</Text>
+              <Text style={styles.memoriesEmptyText}>View your saved Unleashed memories</Text>
             </Pressable>
           ) : memories.length ? (
             <>
@@ -531,7 +531,7 @@ export default function DashboardScreen() {
               <Text style={styles.memoryHint}>Photos rotate automatically. Tap a photo to view it full screen.</Text>
             </>
           ) : (
-            <View style={styles.memoriesEmpty}><Text style={styles.memoriesEmptyText}>Add photos from your site visits and adventures together.</Text></View>
+            <View style={styles.memoriesEmpty}><Text style={styles.memoriesEmptyText}>Add photos from your favorite Unleashed moments together.</Text></View>
           )}
 
           {memoryStatus ? <Text style={styles.memoryStatus}>{memoryStatus}</Text> : null}

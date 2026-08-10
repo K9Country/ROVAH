@@ -588,7 +588,7 @@ export default function ReservationsScreen() {
               {startedBookings.map((booking) => renderBooking(booking, false, true))}
             </> : null}
 
-            <Text style={styles.sectionTitle}>Upcoming</Text>
+            <Text style={styles.sectionTitle}>Upcoming Unleashes</Text>
             {upcomingBookings.length > 0 ? (
               upcomingBookings.map((booking) => renderBooking(booking, true))
             ) : (
@@ -596,11 +596,11 @@ export default function ReservationsScreen() {
                 <View style={styles.emptyCard}>
                   <Text style={styles.emptyTitle}>No upcoming Unleashes</Text>
                   <Text style={styles.emptyText}>
-                    Your next private-space visit will appear here.
+                    Your next Unleash will appear here.
                   </Text>
                 </View>
                 <Pressable accessibilityRole="button" onPress={() => router.push('/search')} style={styles.searchPropertiesButton}>
-                  <Text style={styles.searchPropertiesButtonText}>Make a reservation</Text>
+                  <Text style={styles.searchPropertiesButtonText}>Find Your Place to Unleash</Text>
                 </Pressable>
               </>
             )}
