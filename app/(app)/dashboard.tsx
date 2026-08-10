@@ -55,7 +55,7 @@ const dashboardActions: DashboardAction[] = [
     route: '/favorites',
   },
   {
-    title: 'My Unleashes',
+    title: 'Unleashed',
     description: 'View upcoming and previous visits.',
     icon: '📅',
     route: '/reservations',
@@ -424,9 +424,9 @@ export default function DashboardScreen() {
                       source={require('../../assets/images/member-parent-profile-icon.jpg')}
                       style={styles.parentProfileImage}
                     />
-                  ) : action.title === 'My Unleashes' ? (
+                  ) : action.title === 'Unleashed' ? (
                     <Image
-                      accessibilityLabel="My Unleashes"
+                      accessibilityLabel="Unleashed"
                       resizeMode="contain"
                       source={require('../../assets/images/member-reservations-icon.jpg')}
                       style={styles.reservationsImage}
