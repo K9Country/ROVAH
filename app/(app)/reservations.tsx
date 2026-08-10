@@ -564,9 +564,9 @@ export default function ReservationsScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.title}>My Reservations</Text>
+        <Text style={styles.title}>My Unleashes</Text>
         <Text style={styles.description}>
-          Started visits appear first, followed by upcoming reservations. Completed visits are ready for review.
+          Started visits appear first, followed by upcoming Unleashes. Completed visits are ready for review.
         </Text>
         {paymentConfirmationError ? <View style={styles.paymentPendingNotice}>
           <Text style={styles.paymentPendingTitle}>Confirming your payment</Text>
@@ -594,7 +594,7 @@ export default function ReservationsScreen() {
             ) : (
               <>
                 <View style={styles.emptyCard}>
-                  <Text style={styles.emptyTitle}>No upcoming reservations</Text>
+                  <Text style={styles.emptyTitle}>No upcoming Unleashes</Text>
                   <Text style={styles.emptyText}>
                     Your next private-space visit will appear here.
                   </Text>
@@ -614,7 +614,7 @@ export default function ReservationsScreen() {
           </>
         )}
         <HostPageGuide
-          title="How to use My Reservations"
+          title="How to use My Unleashes"
           intro="Use this page to prepare for upcoming visits, check past visits, and review eligible completed stays."
           tone="forest"
           steps={[

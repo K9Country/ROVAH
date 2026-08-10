@@ -55,7 +55,7 @@ const dashboardActions: DashboardAction[] = [
     route: '/favorites',
   },
   {
-    title: 'My Reservations',
+    title: 'My Unleashes',
     description: 'View upcoming and previous visits.',
     icon: '📅',
     route: '/reservations',
@@ -424,9 +424,9 @@ export default function DashboardScreen() {
                       source={require('../../assets/images/member-parent-profile-icon.jpg')}
                       style={styles.parentProfileImage}
                     />
-                  ) : action.title === 'My Reservations' ? (
+                  ) : action.title === 'My Unleashes' ? (
                     <Image
-                      accessibilityLabel="My Reservations"
+                      accessibilityLabel="My Unleashes"
                       resizeMode="contain"
                       source={require('../../assets/images/member-reservations-icon.jpg')}
                       style={styles.reservationsImage}
@@ -572,7 +572,7 @@ export default function DashboardScreen() {
             { title: 'Find your place to Unleash', text: 'Open Find Your Place to Unleash to browse available private spaces. Review the site details, rules, amenities, arrival information, and rate before choosing a visit.' },
             { title: 'Choose a visit time', text: 'Select an available date, start time, end time, and every dog attending. A courtesy waiver, when available, can only be used at the host site that issued it.' },
             { title: 'Choose regular or subscription use', text: 'A regular visit is charged one hour before it starts. A subscription is paid when you purchase it, is not refundable, and provides visits only at the host site until it expires at 10:00 p.m. local site time on its final day.' },
-            { title: 'Confirm and manage visits', text: 'Review the details, then confirm. Use My Reservations to see upcoming plans, completed visits, your subscription balance, or cancellations. A regular-rate visit may be cancelled more than one hour before it starts; no charge has been collected, so no refund is needed.' },
+            { title: 'Confirm and manage visits', text: 'Review the details, then confirm. Use My Unleashes to see upcoming plans, completed visits, your subscription balance, or cancellations. A regular-rate visit may be cancelled more than one hour before it starts; no charge has been collected, so no refund is needed.' },
             { title: 'Review and message', text: 'Open Messages when you need to contact a host. After a completed visit, use Site Reviews when it appears to share your feedback about the property.' },
             { title: 'Explore Everything Dogs', text: 'Open Everything Dogs to browse dog services and products whenever you are ready.' },
           ]}
@@ -616,7 +616,7 @@ export default function DashboardScreen() {
         {profileSaved === 'true' ? (
           <View accessibilityRole="alert" style={styles.profileSavedBanner}>
             <Text style={styles.profileSavedTitle}>Profile saved</Text>
-            <Text style={styles.profileSavedText}>Your member profile is complete and ready for reservations.</Text>
+            <Text style={styles.profileSavedText}>Your member profile is complete and ready for your next Unleash.</Text>
           </View>
         ) : null}
         <Pressable accessibilityRole="link" onPress={() => router.push('/legal' as never)} style={styles.trustSafetyLink}>

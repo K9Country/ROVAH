@@ -21,9 +21,9 @@ const benefits: BenefitInfo[] = [
   {
     key: 'private-spaces',
     title: 'Private Spaces',
-    subtitle: 'A Place Where Dogs Can Truly Be Dogs',
+    subtitle: 'Find It. Book It. Unleash.',
     paragraphs: [
-      'ROVAH connects dog owners with privately owned properties where dogs can safely run, explore, sniff, train, and play without the stress of crowded public parks.',
+      'ROVAH connects dog owners with privately owned spaces where dogs can safely run, explore, sniff, train, and play without the stress of crowded public parks. Find your place to Unleash.',
       'Whether you are looking for a large fenced yard, open acreage, wooded trails, or a quiet place for training, every property offers a unique experience.',
       'Every listing includes photos, property details, amenities, availability, pricing, and host information so you know exactly what to expect before you arrive.',
       'ROVAH makes finding safe outdoor space simple—giving dogs the freedom they deserve while giving owners peace of mind.',
@@ -50,7 +50,7 @@ const benefits: BenefitInfo[] = [
     title: 'Stronger Community',
     subtitle: 'Connecting People Through Their Love of Dogs',
     paragraphs: [
-      'ROVAH is more than a place to reserve private dog spaces. It is a growing community built around responsible dog ownership and shared experiences.',
+      'ROVAH is more than a place to find and book private dog spaces. It is a growing community built around responsible dog ownership and shared Unleash experiences.',
       'Hosts can welcome visitors to their properties while creating new friendships with fellow dog lovers. Guests discover unique places, support local property owners, and enjoy experiences that are not available in traditional dog parks.',
       'ROVAH is designed to strengthen connections between people while creating more opportunities for dogs to enjoy safe outdoor adventures.',
       'Together, we are building a community centered on trust, respect, and a shared love for dogs.',
@@ -143,7 +143,7 @@ export default function ChoosePathScreen() {
 
           <Pressable
             accessibilityHint="Opens space search or member sign in"
-            accessibilityLabel="Find a Space"
+            accessibilityLabel="Find your place to Unleash"
             accessibilityRole="button"
             onPress={openMemberPath}
             style={({ pressed }) => [styles.findSpaceButton, pressed && styles.buttonPressed]}

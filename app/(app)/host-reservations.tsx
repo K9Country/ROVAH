@@ -390,7 +390,7 @@ export default function HostReservationsScreen() {
             { title: 'Open a reservation', text: 'Review the guest, visit time, payment status, and dog details recorded for that visit.' },
             { title: 'Understand payment timing', text: 'ROVAH collects a standard-rate payment one hour before the visit begins. Before that cutoff, a cancellation is recorded in ROVAH with no guest charge, host payout, or refund.' },
             { title: 'Message the guest', text: 'Tap Message to reply privately or use Special / Gift for a site-specific offer.' },
-            { title: 'Manage a future visit', text: 'Cancel a standard-rate visit only before the one-hour cutoff. The guest will see the update in My Reservations.' },
+            { title: 'Manage a future visit', text: 'Cancel a standard-rate visit only before the one-hour cutoff. The guest will see the update in My Unleashes.' },
           ]}
         />
       </ScrollView>

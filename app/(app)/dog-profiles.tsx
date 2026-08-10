@@ -187,7 +187,7 @@ export default function DogProfilesScreen() {
       } else if (isOnboarding && savedDogs.length > 0) {
         Alert.alert(
           'Dog profile saved',
-          photoUploadMessage || 'Your member setup is complete. You can now search for private spaces and make a reservation.',
+          photoUploadMessage || 'Your member setup is complete. You can now find your place to Unleash and book a visit.',
           [{ text: 'Go to Member Dashboard', onPress: () => router.replace('/dashboard') }]
         );
       } else if (photoUploadMessage) {
@@ -343,7 +343,7 @@ export default function DogProfilesScreen() {
             { title: 'Add each dog', text: 'Enter the name, breed or mix, age, size, and behavior details for every dog you may bring.' },
             { title: 'Add a photo', text: 'A photo is optional and helps you recognize the dogs attached to a reservation.' },
             { title: 'Choose traits carefully', text: 'Select the traits that best describe your dog. Hosts see visit details only when you select that dog for a reservation.' },
-            { title: 'Save, then choose dogs', text: 'Save the profile. On your next reservation, select the dogs that will attend.' },
+            { title: 'Save, then choose dogs', text: 'Save the profile. On your next Unleash, select the dogs that will attend.' },
           ]}
         />
       </ScrollView>

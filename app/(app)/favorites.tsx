@@ -158,7 +158,7 @@ export default function FavoritesScreen() {
         ListHeaderComponent={
           <>
             <Text style={styles.title}>Sites I Follow</Text>
-            <Text style={styles.description}>Keep up with private spaces you want to visit again.</Text>
+            <Text style={styles.description}>Keep up with private spaces where your dog loves to Unleash.</Text>
           </>
         }
         ListEmptyComponent={
@@ -176,11 +176,11 @@ export default function FavoritesScreen() {
         ListFooterComponent={
           <HostPageGuide
             title="How to use Sites I Follow"
-            intro="Keep private spaces you may want to visit again in one easy list."
+            intro="Keep private spaces where your dog loves to Unleash in one easy list."
             tone="forest"
             steps={[
               { title: 'Open a site', text: 'Tap a saved site to review its current photos, rules, pricing, and available visit times.' },
-              { title: 'Reserve when ready', text: 'Choose an available time from the site page and complete the reservation there.' },
+              { title: 'Book when ready', text: 'Choose an available time from the site page and complete your booking there.' },
               { title: 'Remove a site', text: 'Tap Unfollow to remove it from this list. This does not change past or upcoming reservations.' },
             ]}
           />
