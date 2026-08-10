@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
     );
     const { data: booking, error: bookingError } = await adminClient
       .from('bookings')
-      .select('id, guest_id, property_id, start_at, end_at, status, payment_status, host_sms_notified_at, host_sms_notification_claimed_at')
+      .select('id, guest_id, property_id, start_at, end_at, dog_count, total_amount, status, payment_status, host_sms_notified_at, host_sms_notification_claimed_at, booking_dogs(name)')
       .eq('id', bookingId)
       .maybeSingle();
     if (bookingError || !booking || booking.guest_id !== user.id) return json({ error: 'Reservation not found' }, 404);
@@ -108,6 +108,9 @@ Deno.serve(async (req) => {
     const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'full', timeZone: 'America/New_York' }).format(new Date(booking.start_at));
     const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
     const guestName = guest?.full_name?.trim() || 'A ROVAH member';
+    const dogNames = (booking.booking_dogs ?? []).map((dog) => dog.name?.trim()).filter(Boolean);
+    const dogs = dogNames.length > 0 ? dogNames.join(', ') : `${booking.dog_count ?? 0} dog${booking.dog_count === 1 ? '' : 's'}`;
+    const detailedMessage = `ROVAH • NEW RESERVATION\n\nSite: ${property.name || 'Your private space'}\nGuest: ${guestName}\nDate: ${date}\nTime: ${time.format(new Date(booking.start_at))}–${time.format(new Date(booking.end_at))}\nDogs: ${dogs}\nReservation total: $${Number(booking.total_amount ?? 0).toFixed(2)}\n\nOpen ROVAH to manage this visit.\n\nReply STOP to opt out or HELP for help.`;
     const message = `ROVAH: Upcoming reservation at ${property.name}. ${guestName} is booked for ${date}, ${time.format(new Date(booking.start_at))}–${time.format(new Date(booking.end_at))} ET. Reply STOP to opt out or HELP for help.`;
     const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`, {
       method: 'POST',
@@ -115,7 +118,7 @@ Deno.serve(async (req) => {
         Authorization: `Basic ${btoa(`${accountSid}:${authToken}`)}`,
         'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: new URLSearchParams({ To: recipient, From: from, Body: message }),
+      body: new URLSearchParams({ To: recipient, From: from, Body: detailedMessage }),
     });
     if (!response.ok) {
       await adminClient.from('bookings').update({ host_sms_notification_claimed_at: null }).eq('id', booking.id);

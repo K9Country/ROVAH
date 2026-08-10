@@ -44,6 +44,26 @@ const friendlyDate = (value: string | null, timeZone?: string | null) => value
 
 const currency = (value: number | string | null | undefined) => `$${Number(value ?? 0).toFixed(2)}`;
 
+const smsDate = (value: string | null, timeZone?: string | null) => value
+  ? new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: timeZone ?? undefined }).format(new Date(value))
+  : 'Scheduled date unavailable';
+
+const smsTime = (value: string | null, timeZone?: string | null) => value
+  ? new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: timeZone ?? undefined }).format(new Date(value))
+  : 'Scheduled time unavailable';
+
+const smsNames = (dogs: Array<{ name?: string | null }> | null | undefined, dogCount: number | null | undefined) => {
+  const names = (dogs ?? []).map((dog) => dog.name?.trim()).filter(Boolean);
+  return names.length > 0 ? names.join(', ') : `${dogCount ?? 0} dog${dogCount === 1 ? '' : 's'}`;
+};
+
+const smsExcerpt = (value: string | null | undefined) => {
+  const normalized = value?.replace(/\s+/g, ' ').trim() ?? '';
+  return normalized.length > 600 ? `${normalized.slice(0, 597).trimEnd()}…` : normalized;
+};
+
+const smsFooter = 'Reply STOP to opt out or HELP for help.';
+
 const actionLink = (url: string, label: string) =>
   `<p style="margin:24px 0"><a href="${url}" style="display:inline-block;background:#233d28;border-radius:8px;color:#fffdf8;font-weight:700;padding:12px 18px;text-decoration:none">${label}</a></p>`;
 
@@ -104,8 +124,8 @@ Deno.serve(async (req) => {
       ] = await Promise.all([
         service.auth.admin.getUserById(booking.guest_id),
         service.auth.admin.getUserById(property.host_id),
-        service.from('guest_profiles').select('phone').eq('user_id', booking.guest_id).maybeSingle(),
-        service.from('host_profiles').select('phone').eq('user_id', property.host_id).maybeSingle(),
+        service.from('guest_profiles').select('phone, full_name').eq('user_id', booking.guest_id).maybeSingle(),
+        service.from('host_profiles').select('phone, full_name').eq('user_id', property.host_id).maybeSingle(),
         service
           .from('sms_notification_preferences')
           .select('sms_updates, consented_phone, opted_out_at')
@@ -138,6 +158,13 @@ Deno.serve(async (req) => {
       const title = isSubscriptionPurchase ? 'Your subscription purchase is confirmed' : 'Your reservation is confirmed';
       const guestSmsEnabled = hasActiveSmsConsent(guestProfile?.phone, guestSmsPreference);
       const hostSmsEnabled = hasActiveSmsConsent(hostProfile?.phone, hostSmsPreference);
+      const smsVisitDetails = [
+        `Site: ${property.name || 'Your private space'}`,
+        `Date: ${smsDate(booking.start_at, siteTimeZone)}`,
+        `Time: ${smsTime(booking.start_at, siteTimeZone)}–${smsTime(booking.end_at, siteTimeZone)}`,
+        `Dogs: ${smsNames(booking.booking_dogs, booking.dog_count)}`,
+      ].join('\n');
+      const guestName = guestProfile?.full_name?.trim() || 'ROVAH guest';
 
       if (!guestSmsEnabled && guestResult.user?.email) recipients.push({
         email: guestResult.user.email,
@@ -154,16 +181,16 @@ Deno.serve(async (req) => {
         smsNotifications.push({
           recipient: toE164(guestProfile?.phone ?? '')!,
           body: isSubscriptionPurchase
-            ? `ROVAH: Your ${offer?.name || 'subscription'} is confirmed at ${property.name || 'your private space'}. Open ROVAH for details. Reply STOP to opt out or HELP for help.`
-            : `ROVAH: Your reservation at ${property.name || 'your private space'} is confirmed for ${friendlyDate(booking.start_at, siteTimeZone)}. Open ROVAH for details. Reply STOP to opt out or HELP for help.`,
+            ? `ROVAH • SUBSCRIPTION CONFIRMED\n\nSite: ${property.name || 'Your private space'}\nPlan: ${offer?.name || 'ROVAH subscription'}\nCredits: ${subscriptionPass?.credit_hours_total ?? offer?.credit_count ?? '—'} one-hour visits\nValid through: ${smsDate(subscriptionPass?.expires_at ?? null, siteTimeZone)}\n\nOpen ROVAH to view your subscription.\n\n${smsFooter}`
+            : `ROVAH • RESERVATION CONFIRMED\n\n${smsVisitDetails}\nTotal: ${currency(booking.total_amount)}\n\nOpen ROVAH for visit details.\n\n${smsFooter}`,
         });
       }
       if (booking.status === 'confirmed' && hostSmsEnabled) {
         smsNotifications.push({
           recipient: toE164(hostProfile?.phone ?? '')!,
           body: isSubscriptionPurchase
-            ? `ROVAH: A guest purchased a ${offer?.name || 'subscription'} for ${property.name || 'your private space'}. Open ROVAH for details. Reply STOP to opt out or HELP for help.`
-            : `ROVAH: New reservation at ${property.name || 'your private space'} for ${friendlyDate(booking.start_at, siteTimeZone)}. Open ROVAH for details. Reply STOP to opt out or HELP for help.`,
+            ? `ROVAH • SUBSCRIPTION PURCHASE\n\nSite: ${property.name || 'Your private space'}\nGuest: ${guestName}\nPlan: ${offer?.name || 'ROVAH subscription'}\nCredits purchased: ${subscriptionPass?.credit_hours_total ?? offer?.credit_count ?? '—'} one-hour visits\n\nOpen ROVAH to view the purchase.\n\n${smsFooter}`
+            : `ROVAH • NEW RESERVATION\n\n${smsVisitDetails}\nGuest: ${guestName}\nReservation total: ${currency(booking.total_amount)}\n\nOpen ROVAH to manage this visit.\n\n${smsFooter}`,
         });
       }
     }
@@ -179,7 +206,8 @@ Deno.serve(async (req) => {
       if (!conversation) return json({ error: 'Conversation not found' }, 404);
       const recipientId = message.sender_id === conversation.guest_id ? conversation.host_id : conversation.guest_id;
       const isHostRecipient = recipientId === conversation.host_id;
-      const [{ data: recipientResult }, { data: smsPreference }, { data: recipientProfile }] = await Promise.all([
+      const isHostSender = message.sender_id === conversation.host_id;
+      const [{ data: recipientResult }, { data: smsPreference }, { data: recipientProfile }, { data: senderProfile }] = await Promise.all([
         service.auth.admin.getUserById(recipientId),
         service
           .from('sms_notification_preferences')
@@ -189,6 +217,9 @@ Deno.serve(async (req) => {
         isHostRecipient
           ? service.from('host_profiles').select('phone').eq('user_id', recipientId).maybeSingle()
           : service.from('guest_profiles').select('phone').eq('user_id', recipientId).maybeSingle(),
+        isHostSender
+          ? service.from('host_profiles').select('full_name').eq('user_id', message.sender_id).maybeSingle()
+          : service.from('guest_profiles').select('full_name').eq('user_id', message.sender_id).maybeSingle(),
       ]);
       const property = Array.isArray(conversation.properties) ? conversation.properties[0] : conversation.properties;
       const siteName = escapeHtml(property?.name || 'a ROVAH private space');
@@ -205,9 +236,13 @@ Deno.serve(async (req) => {
       });
 
       if (recipientSmsEnabled) {
+        const senderName = senderProfile?.full_name?.trim() || (isHostSender ? 'Your host' : 'A ROVAH guest');
+        const text = smsExcerpt(messageText);
         smsNotifications.push({
           recipient: toE164(recipientProfile?.phone ?? '')!,
-          body: `ROVAH: You have a new message about ${property?.name || 'your private space'}. Open ROVAH to read and reply. Reply STOP to opt out or HELP for help.`,
+          body: text
+            ? `ROVAH • NEW MESSAGE\n\nFrom: ${senderName}\nSite: ${property?.name || 'Your private space'}\n\n${text}\n\nOpen ROVAH to reply.\n\n${smsFooter}`
+            : `ROVAH • NEW PHOTO\n\nFrom: ${senderName}\nSite: ${property?.name || 'Your private space'}\n\nA photo was shared in your ROVAH conversation. Open ROVAH to view it.\n\n${smsFooter}`,
         });
       }
     }

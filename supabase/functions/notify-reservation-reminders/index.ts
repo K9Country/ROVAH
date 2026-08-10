@@ -15,6 +15,15 @@ const reservationTime = (value: string) => new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York',
 }).format(new Date(value));
 
+const reservationDate = (value: string) => new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'America/New_York',
+}).format(new Date(value));
+
+const smsFooter = 'Reply STOP to opt out or HELP for help.';
+
 async function sendSms({
   admin,
   bookingId,
@@ -97,7 +106,7 @@ Deno.serve(async (req) => {
     const windowEnd = new Date(now + 70 * 60_000).toISOString();
     const { data: bookings, error } = await admin
       .from('bookings')
-      .select('id, guest_id, start_at, status, properties(name, host_id)')
+      .select('id, guest_id, start_at, end_at, dog_count, status, booking_dogs(name), properties(name, host_id)')
       .eq('status', 'confirmed')
       .gte('start_at', windowStart)
       .lte('start_at', windowEnd)
@@ -114,7 +123,11 @@ Deno.serve(async (req) => {
         admin.from('guest_profiles').select('phone, full_name').eq('user_id', booking.guest_id).maybeSingle(),
       ]);
       const startTime = reservationTime(booking.start_at);
+      const endTime = reservationTime(booking.end_at);
+      const date = reservationDate(booking.start_at);
       const guestName = guest?.full_name?.trim() || 'Your guest';
+      const dogNames = (booking.booking_dogs ?? []).map((dog) => dog.name?.trim()).filter(Boolean);
+      const dogs = dogNames.length > 0 ? dogNames.join(', ') : `${booking.dog_count ?? 0} dog${booking.dog_count === 1 ? '' : 's'}`;
       const [hostResult, guestResult] = await Promise.all([
         sendSms({
           admin,
@@ -122,7 +135,7 @@ Deno.serve(async (req) => {
           recipientUserId: property.host_id,
           phone: host?.phone ?? null,
           eventType: 'reservation_reminder_host',
-          body: `ROVAH: ${guestName}'s visit at ${property.name || 'your private space'} starts in about 1 hour (${startTime} ET). Open ROVAH for details. Reply STOP to opt out or HELP for help.`,
+          body: `ROVAH • VISIT STARTS IN 1 HOUR\n\nSite: ${property.name || 'Your private space'}\nGuest: ${guestName}\nDate: ${date}\nTime: ${startTime}–${endTime}\nDogs: ${dogs}\n\nOpen ROVAH to prepare for this visit.\n\n${smsFooter}`,
           accountSid,
           authToken,
           from,
@@ -133,7 +146,7 @@ Deno.serve(async (req) => {
           recipientUserId: booking.guest_id,
           phone: guest?.phone ?? null,
           eventType: 'reservation_reminder_guest',
-          body: `ROVAH: Your visit at ${property.name || 'your private space'} starts in about 1 hour (${startTime} ET). Open ROVAH for details. Reply STOP to opt out or HELP for help.`,
+          body: `ROVAH • YOUR VISIT STARTS IN 1 HOUR\n\nSite: ${property.name || 'Your private space'}\nDate: ${date}\nTime: ${startTime}–${endTime}\nDogs: ${dogs}\n\nOpen ROVAH for your visit details.\n\n${smsFooter}`,
           accountSid,
           authToken,
           from,
