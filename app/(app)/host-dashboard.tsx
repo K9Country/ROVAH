@@ -25,6 +25,7 @@ import Animated, {
 import { UnreadMessageIcon } from '../../components/unread-message-icon';
 import { AttentionIndicator } from '../../components/attention-indicator';
 import { HostPageGuide } from '../../components/host-page-guide';
+import { SmsOptInPrompt } from '../../components/sms-opt-in-prompt';
 import { colors, shadows } from '../../constants/theme';
 import { getUnreadConversationIds } from '../../lib/messaging';
 import { prepareImageUpload } from '../../lib/image-upload';
@@ -787,6 +788,7 @@ export default function HostDashboardScreen() {
         </Pressable>
 
       </ScrollView>
+      <SmsOptInPrompt profileKind="host" userId={session?.user.id} />
     </SafeAreaView>
   );
 }

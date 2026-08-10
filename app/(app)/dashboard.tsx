@@ -20,6 +20,7 @@ import { SiteReviewsButton } from '../../components/site-reviews-button';
 import { colors, shadows, typography } from '../../constants/theme';
 import { memberUi } from '../../constants/member-ui';
 import { HostPageGuide } from '../../components/host-page-guide';
+import { SmsOptInPrompt } from '../../components/sms-opt-in-prompt';
 import { getUnreadConversationIds } from '../../lib/messaging';
 import { clearExplicitMemberSignOut, markExplicitMemberSignOut } from '../../lib/member-entry';
 import { prepareImageUpload } from '../../lib/image-upload';
@@ -625,6 +626,7 @@ export default function DashboardScreen() {
         </Pressable>
         </View>
       </ScrollView>
+      <SmsOptInPrompt profileKind="guest" userId={session?.user.id} />
     </View>
   );
 }
