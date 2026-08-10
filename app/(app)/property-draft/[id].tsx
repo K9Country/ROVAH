@@ -169,6 +169,27 @@ function datesInCalendarMonth(month: Date) {
   return Array.from({ length: 42 }, (_, index) => addDays(gridStart, index));
 }
 
+function weekdayNumbersInRange(startsOn: string, endsOn: string) {
+  const start = new Date(`${startsOn}T12:00:00`);
+  const end = new Date(`${endsOn}T12:00:00`);
+  const dayCount = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
+
+  if (dayCount <= 0) return [];
+  if (dayCount >= 7) return [0, 1, 2, 3, 4, 5, 6];
+
+  return Array.from(
+    new Set(Array.from({ length: dayCount }, (_, index) => addDays(start, index).getDay()))
+  ).sort((first, second) => first - second);
+}
+
+function formatCalendarDate(value: string) {
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date(`${value}T12:00:00`));
+}
+
 export default function PropertyDraftScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { session } = useAuth();
@@ -579,11 +600,6 @@ export default function PropertyDraftScreen() {
       return;
     }
 
-    if (selectedScheduleDays.length === 0) {
-      Alert.alert('Select days', 'Choose one or more days before applying these hours.');
-      return;
-    }
-
     const startsOn = templateStartDate.trim();
     const endsOn = templateEndDate.trim();
 
@@ -602,8 +618,19 @@ export default function PropertyDraftScreen() {
       return;
     }
 
+    const rangeDays = startsOn && endsOn ? weekdayNumbersInRange(startsOn, endsOn) : [];
+    const daysToApply = selectedScheduleDays.length > 0 ? selectedScheduleDays : rangeDays;
+
+    if (daysToApply.length === 0) {
+      Alert.alert(
+        'Select days',
+        'Choose one or more weekday circles, or select both a beginning and ending date to apply these hours to every weekday in that range.'
+      );
+      return;
+    }
+
     const nextSchedule = schedule.map((day) =>
-      selectedScheduleDays.includes(day.day_of_week)
+      daysToApply.includes(day.day_of_week)
         ? {
             ...day,
             enabled: true,
@@ -619,7 +646,7 @@ export default function PropertyDraftScreen() {
       const isWithinRange = (!startsOn || override.availability_date >= startsOn)
         && (!endsOn || override.availability_date <= endsOn);
 
-      return isWithinRange && selectedScheduleDays.includes(overrideDay);
+      return isWithinRange && daysToApply.includes(overrideDay);
     });
 
     if (conflictingDateOverrides.length > 0) {
@@ -627,7 +654,7 @@ export default function PropertyDraftScreen() {
         schedule: nextSchedule,
         clearedDateAvailability: dateAvailability.filter((override) => !conflictingDateOverrides.includes(override)),
         conflictCount: conflictingDateOverrides.length,
-        days: selectedScheduleDays,
+        days: daysToApply,
         startsOn: startsOn || null,
         endsOn: endsOn || null,
       });
@@ -635,7 +662,7 @@ export default function PropertyDraftScreen() {
     }
 
     const saved = await saveListing(false, nextSchedule, dateAvailability, {
-      days: selectedScheduleDays,
+      days: daysToApply,
       startsOn: startsOn || null,
       endsOn: endsOn || null,
     });
@@ -673,9 +700,13 @@ export default function PropertyDraftScreen() {
     setTimePickerTarget(null);
   };
 
-  const getCalendarDateOpen = (date: Date) => {
+  const getCalendarDateSchedule = (date: Date): Pick<PropertyAvailability, 'start_time' | 'end_time'> | null => {
     const override = dateAvailability.find((item) => item.availability_date === dateKey(date));
-    if (override) return override.is_open;
+    if (override) {
+      return override.is_open && override.start_time && override.end_time
+        ? { start_time: override.start_time, end_time: override.end_time }
+        : null;
+    }
     const key = dateKey(date);
     const seasonalSchedule = availabilityRanges.find((item) => (
       item.day_of_week === date.getDay()
@@ -683,11 +714,18 @@ export default function PropertyDraftScreen() {
       && (!item.ends_on || key <= item.ends_on)
     ));
     const weeklySchedule = seasonalSchedule ?? schedule.find((item) => item.day_of_week === date.getDay());
-    return Boolean(
+    const isOpen = Boolean(
       weeklySchedule && (seasonalSchedule ? true : ('enabled' in weeklySchedule && weeklySchedule.enabled)) &&
         (!weeklySchedule.starts_on || key >= weeklySchedule.starts_on) &&
         (!weeklySchedule.ends_on || key <= weeklySchedule.ends_on),
     );
+    return isOpen && weeklySchedule
+      ? { start_time: weeklySchedule.start_time, end_time: weeklySchedule.end_time }
+      : null;
+  };
+
+  const getCalendarDateOpen = (date: Date) => {
+    return Boolean(getCalendarDateSchedule(date));
   };
 
   const toggleCalendarDateSelection = (date: Date) => {
@@ -1056,6 +1094,11 @@ export default function PropertyDraftScreen() {
     return <LoadingState message="This property was not found." actionLabel="Back to Hosting" onAction={() => router.replace('/host-dashboard')} />;
   }
 
+  const selectedCalendarDate = selectedCalendarDates.length === 1 ? selectedCalendarDates[0] : null;
+  const selectedCalendarHours = selectedCalendarDate
+    ? getCalendarDateSchedule(new Date(`${selectedCalendarDate}T12:00:00`))
+    : null;
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
@@ -1249,6 +1292,11 @@ export default function PropertyDraftScreen() {
                   );
                 })}
               </View>
+              <Text style={styles.dayPickerHint}>
+                {selectedScheduleDays.length > 0
+                  ? `${selectedScheduleDays.length} weekday${selectedScheduleDays.length === 1 ? '' : 's'} selected.`
+                  : 'Choose weekday circles, or set both dates below to apply these hours to every weekday in that range.'}
+              </Text>
 
               <View style={styles.scheduleRange}>
                 <Text style={styles.scheduleRangeTitle}>Schedule date range</Text>
@@ -1359,9 +1407,13 @@ export default function PropertyDraftScreen() {
               </View>
 
               <Text style={styles.calendarSelectionText}>
-                {selectedCalendarDates.length === 0
-                  ? 'Select one or more dates.'
-                  : `${selectedCalendarDates.length} date${selectedCalendarDates.length === 1 ? '' : 's'} selected`}
+                {selectedCalendarDate
+                  ? selectedCalendarHours
+                    ? `${formatCalendarDate(selectedCalendarDate)}: available ${formatTimeLabel(selectedCalendarHours.start_time)}–${formatTimeLabel(selectedCalendarHours.end_time)}.`
+                    : `${formatCalendarDate(selectedCalendarDate)}: closed.`
+                  : selectedCalendarDates.length > 1
+                    ? `${selectedCalendarDates.length} dates selected.`
+                    : 'Tap a date to confirm its saved hours or create a one-day exception.'}
               </Text>
 
               <View style={styles.calendarActions}>
@@ -1868,6 +1920,7 @@ const styles = StyleSheet.create({
   dayPickerButtonOpen: { backgroundColor: '#BFD8B9', borderColor: '#7DA879' },
   dayPickerText: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   dayPickerTextClosed: { color: '#95423A' },
+  dayPickerHint: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 8, textAlign: 'center' },
   applyHoursButton: { alignItems: 'center', backgroundColor: colors.forest, borderRadius: 11, justifyContent: 'center', marginTop: 14, minHeight: 44 },
   applyHoursButtonText: { color: colors.warmWhite, fontSize: 14, fontWeight: '900' },
   scheduleRow: { borderTopColor: colors.border, borderTopWidth: 1, paddingVertical: 12 },
