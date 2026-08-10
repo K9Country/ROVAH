@@ -26,6 +26,18 @@ const toE164 = (value: string) => {
   return null;
 };
 
+type SmsPreference = {
+  sms_updates?: boolean | null;
+  consented_phone?: string | null;
+  opted_out_at?: string | null;
+};
+
+const hasActiveSmsConsent = (phone: string | null | undefined, preference: SmsPreference | null | undefined) => {
+  const currentPhone = toE164(phone ?? '');
+  const consentedPhone = toE164(preference?.consented_phone ?? '');
+  return Boolean(currentPhone && preference?.sms_updates && !preference.opted_out_at && currentPhone === consentedPhone);
+};
+
 const friendlyDate = (value: string | null, timeZone?: string | null) => value
   ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: timeZone ?? undefined }).format(new Date(value))
   : 'the scheduled time';
@@ -64,10 +76,6 @@ Deno.serve(async (req) => {
     const { type, resourceId } = await req.json() as { type?: NotificationType; resourceId?: string };
     if (!type || !resourceId) return json({ error: 'A notification type and record are required' }, 400);
 
-    // Routine ROVAH notifications are delivered by SMS to members who have
-    // actively opted in. Authentication and verification mail remain managed
-    // separately by Supabase Auth and are not affected here.
-    const emailNotificationsEnabled = false;
     const resendApiKey = Deno.env.get('RESEND_API_KEY');
 
     const fromEmail = Deno.env.get('NOTIFICATION_FROM_EMAIL') ?? 'support@rovah.dog';
@@ -89,12 +97,20 @@ Deno.serve(async (req) => {
       const [
         { data: guestResult },
         { data: hostResult },
+        { data: guestProfile },
         { data: hostProfile },
+        { data: guestSmsPreference },
         { data: hostSmsPreference },
       ] = await Promise.all([
         service.auth.admin.getUserById(booking.guest_id),
         service.auth.admin.getUserById(property.host_id),
+        service.from('guest_profiles').select('phone').eq('user_id', booking.guest_id).maybeSingle(),
         service.from('host_profiles').select('phone').eq('user_id', property.host_id).maybeSingle(),
+        service
+          .from('sms_notification_preferences')
+          .select('sms_updates, consented_phone, opted_out_at')
+          .eq('user_id', booking.guest_id)
+          .maybeSingle(),
         service
           .from('sms_notification_preferences')
           .select('sms_updates, consented_phone, opted_out_at')
@@ -120,28 +136,34 @@ Deno.serve(async (req) => {
       const guestReservationUrl = `${appUrl}/reservations?bookingId=${encodeURIComponent(booking.id)}`;
       const hostReservationUrl = `${appUrl}/host-reservations?propertyId=${encodeURIComponent(property.id)}&bookingId=${encodeURIComponent(booking.id)}`;
       const title = isSubscriptionPurchase ? 'Your subscription purchase is confirmed' : 'Your reservation is confirmed';
-      if (emailNotificationsEnabled && guestResult.user?.email) recipients.push({
+      const guestSmsEnabled = hasActiveSmsConsent(guestProfile?.phone, guestSmsPreference);
+      const hostSmsEnabled = hasActiveSmsConsent(hostProfile?.phone, hostSmsPreference);
+
+      if (!guestSmsEnabled && guestResult.user?.email) recipients.push({
         email: guestResult.user.email,
         subject: `${isSubscriptionPurchase ? 'Subscription purchase confirmed' : 'Reservation confirmed'}: ${property.name || 'ROVAH private space'}`,
         html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>${title}</h1>${visitDetails}${subscriptionDetails}${actionLink(guestReservationUrl, 'View in ROVAH')}${facebookLink}</div>`,
       });
-      if (emailNotificationsEnabled && hostResult.user?.email) recipients.push({
+      if (!hostSmsEnabled && hostResult.user?.email) recipients.push({
         email: hostResult.user.email,
         subject: `${isSubscriptionPurchase ? 'Subscription purchased' : 'New reservation'}: ${property.name || 'your ROVAH site'}`,
         html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>${isSubscriptionPurchase ? 'A guest purchased a subscription' : 'You have a new reservation'}</h1>${visitDetails}${subscriptionDetails}${actionLink(hostReservationUrl, 'View in ROVAH')}${facebookLink}</div>`,
       });
 
-      const hostPhone = toE164(hostProfile?.phone ?? '');
-      const consentedHostPhone = toE164(hostSmsPreference?.consented_phone ?? '');
-      if (!isSubscriptionPurchase
-        && booking.status === 'confirmed'
-        && hostPhone
-        && hostSmsPreference?.sms_updates
-        && !hostSmsPreference.opted_out_at
-        && hostPhone === consentedHostPhone) {
+      if (booking.status === 'confirmed' && guestSmsEnabled) {
         smsNotifications.push({
-          recipient: hostPhone,
-          body: `ROVAH: New reservation at ${property.name || 'your private space'} for ${friendlyDate(booking.start_at, siteTimeZone)}. Open ROVAH for details. Reply STOP to opt out or HELP for help.`,
+          recipient: toE164(guestProfile?.phone ?? '')!,
+          body: isSubscriptionPurchase
+            ? `ROVAH: Your ${offer?.name || 'subscription'} is confirmed at ${property.name || 'your private space'}. Open ROVAH for details. Reply STOP to opt out or HELP for help.`
+            : `ROVAH: Your reservation at ${property.name || 'your private space'} is confirmed for ${friendlyDate(booking.start_at, siteTimeZone)}. Open ROVAH for details. Reply STOP to opt out or HELP for help.`,
+        });
+      }
+      if (booking.status === 'confirmed' && hostSmsEnabled) {
+        smsNotifications.push({
+          recipient: toE164(hostProfile?.phone ?? '')!,
+          body: isSubscriptionPurchase
+            ? `ROVAH: A guest purchased a ${offer?.name || 'subscription'} for ${property.name || 'your private space'}. Open ROVAH for details. Reply STOP to opt out or HELP for help.`
+            : `ROVAH: New reservation at ${property.name || 'your private space'} for ${friendlyDate(booking.start_at, siteTimeZone)}. Open ROVAH for details. Reply STOP to opt out or HELP for help.`,
         });
       }
     }
@@ -175,20 +197,16 @@ Deno.serve(async (req) => {
       const messagePreview = messageText
         ? `<div style="background:#f3f0e7;border-radius:8px;margin:16px 0;padding:14px">${escapeHtml(messageText).replace(/\n/g, '<br />')}</div>`
         : '<p><em>A photo was shared. Open the conversation in ROVAH to view it.</em></p>';
-      if (emailNotificationsEnabled && recipientResult.user?.email) recipients.push({
+      const recipientSmsEnabled = hasActiveSmsConsent(recipientProfile?.phone, smsPreference);
+      if (!recipientSmsEnabled && recipientResult.user?.email) recipients.push({
         email: recipientResult.user.email,
         subject: `New ROVAH message about ${property?.name || 'your reservation'}`,
         html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>You have a new message</h1><p>You have a new message about ${siteName} in ROVAH.</p><p><strong>Message:</strong></p>${messagePreview}${actionLink(messagesUrl, 'Reply in ROVAH')}</div>${facebookLink}`,
       });
 
-      const recipientPhone = toE164(recipientProfile?.phone ?? '');
-      const consentedRecipientPhone = toE164(smsPreference?.consented_phone ?? '');
-      if (recipientPhone
-        && smsPreference?.sms_updates
-        && !smsPreference.opted_out_at
-        && recipientPhone === consentedRecipientPhone) {
+      if (recipientSmsEnabled) {
         smsNotifications.push({
-          recipient: recipientPhone,
+          recipient: toE164(recipientProfile?.phone ?? '')!,
           body: `ROVAH: You have a new message about ${property?.name || 'your private space'}. Open ROVAH to read and reply. Reply STOP to opt out or HELP for help.`,
         });
       }
@@ -209,7 +227,7 @@ Deno.serve(async (req) => {
         recipient: administratorPhone,
         body: `ROVAH: New host profile created by ${hostSmsName}. Review: ${appUrl}/admin`,
       });
-      if (emailNotificationsEnabled) recipients.push({
+      if (!administratorPhone) recipients.push({
         email: administratorEmail,
         subject: 'New ROVAH host profile created',
         html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>A new host profile was created</h1><p><strong>${hostName}</strong> created a host profile (${hostEmail}).</p><p><a href="${appUrl}/admin">Open administrator review</a></p></div>`,
