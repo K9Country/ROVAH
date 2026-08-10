@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
     );
     const { data: booking, error: bookingError } = await admin
       .from('bookings')
-      .select('id, guest_id, status, start_at, total_amount, payment_status, stripe_payment_intent_id, stripe_checkout_session_id, loyalty_pass_offer_id, member_loyalty_pass_id, loyalty_pass_credit_hours_applied, properties(host_id)')
+      .select('id, guest_id, status, start_at, total_amount, payment_status, stripe_payment_intent_id, stripe_checkout_session_id, courtesy_visit_credit_id, courtesy_hours_applied, loyalty_pass_offer_id, member_loyalty_pass_id, loyalty_pass_credit_hours_applied, properties(host_id)')
       .eq('id', bookingId)
       .maybeSingle();
     if (bookingError) throw bookingError;
@@ -109,6 +109,30 @@ Deno.serve(async (req) => {
       .eq('id', booking.id)
       .in('status', ['confirmed', 'payment_pending']);
     if (updateError) throw updateError;
+
+    // Courtesy Waivers are held for a reservation rather than consumed until
+    // the visit happens. When either party cancels before the cutoff, return
+    // the same waiver to the guest so they can choose another eligible time.
+    if (booking.courtesy_visit_credit_id && Number(booking.courtesy_hours_applied) > 0) {
+      const { data: restoredCredit, error: restoreCourtesyError } = await admin
+        .from('courtesy_visit_credits')
+        .update({
+          status: 'active',
+          reserved_booking_id: null,
+          reserved_at: null,
+          updated_at: now,
+        })
+        .eq('id', booking.courtesy_visit_credit_id)
+        .eq('reserved_booking_id', booking.id)
+        .eq('status', 'reserved')
+        .gt('expires_at', new Date().toISOString())
+        .select('id')
+        .maybeSingle();
+      if (restoreCourtesyError) throw restoreCourtesyError;
+      if (!restoredCredit) {
+        throw new Error('The Courtesy Waiver could not be restored.');
+      }
+    }
 
     // Restore any already-spent subscription credits when a confirmed visit is
     // cancelled before the one-hour cutoff. A newly purchased pass that never
