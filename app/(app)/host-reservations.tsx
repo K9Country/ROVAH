@@ -242,7 +242,15 @@ export default function HostReservationsScreen() {
         body: { bookingId: booking.id },
       });
       if (error || !data?.cancelled) {
-        throw new Error(data?.error ?? error?.message ?? 'This reservation is no longer available to cancel.');
+        const functionError = error as Error & { context?: Response };
+        let message = data?.error ?? 'This reservation is no longer available to cancel.';
+        if (functionError?.context) {
+          try {
+            const body = await functionError.context.clone().json() as { error?: string };
+            if (body.error) message = body.error;
+          } catch { /* Keep the reliable fallback message. */ }
+        }
+        throw new Error(message);
       }
       await loadBookings();
       setReservationPendingCancellation(null);

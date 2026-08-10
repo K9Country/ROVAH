@@ -52,7 +52,10 @@ Deno.serve(async (req) => {
     }
 
     const isSubscriptionReservation = Boolean(booking.member_loyalty_pass_id || booking.loyalty_pass_offer_id);
-    if (!isSubscriptionReservation && booking.payment_status === 'paid') {
+    // A Courtesy Waiver produces a $0.00 reservation that is marked paid to
+    // complete the booking flow, but no card payment exists to protect. It
+    // remains cancellable before the one-hour cutoff like every other visit.
+    if (!isSubscriptionReservation && Number(booking.total_amount) > 0 && booking.payment_status === 'paid') {
       return json({ error: 'Payment has already been captured, so this reservation can no longer be cancelled online.' }, 409);
     }
 
