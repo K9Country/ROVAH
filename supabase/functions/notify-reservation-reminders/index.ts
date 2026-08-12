@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
     const windowEnd = new Date(now + 70 * 60_000).toISOString();
     const { data: bookings, error } = await admin
       .from('bookings')
-      .select('id, guest_id, start_at, end_at, dog_count, status, booking_dogs(name), properties(name, host_id)')
+      .select('id, guest_id, start_at, end_at, dog_count, status, booking_dogs(name), properties(name, host_id, site_address, city, state, postal_code)')
       .eq('status', 'confirmed')
       .gte('start_at', windowStart)
       .lte('start_at', windowEnd)
@@ -125,6 +125,9 @@ Deno.serve(async (req) => {
       const startTime = reservationTime(booking.start_at);
       const endTime = reservationTime(booking.end_at);
       const date = reservationDate(booking.start_at);
+      const address = [property.site_address, property.city, property.state, property.postal_code]
+        .filter(Boolean)
+        .join(', ');
       const guestName = guest?.full_name?.trim() || 'Your guest';
       const dogNames = (booking.booking_dogs ?? []).map((dog) => dog.name?.trim()).filter(Boolean);
       const dogs = dogNames.length > 0 ? dogNames.join(', ') : `${booking.dog_count ?? 0} dog${booking.dog_count === 1 ? '' : 's'}`;
@@ -146,7 +149,7 @@ Deno.serve(async (req) => {
           recipientUserId: booking.guest_id,
           phone: guest?.phone ?? null,
           eventType: 'reservation_reminder_guest',
-          body: `ROVAH • YOUR VISIT STARTS IN 1 HOUR\n\nSite: ${property.name || 'Your private space'}\nDate: ${date}\nTime: ${startTime}–${endTime}\nDogs: ${dogs}\n\nOpen ROVAH for your visit details.\n\n${smsFooter}`,
+          body: `ROVAH • YOUR VISIT STARTS IN 1 HOUR\n\nSite: ${property.name || 'Your private space'}\nAddress: ${address || 'Open ROVAH for the site address.'}\nDate: ${date}\nTime: ${startTime}–${endTime}\nDogs: ${dogs}\n\nOpen ROVAH for your visit details.\n\n${smsFooter}`,
           accountSid,
           authToken,
           from,

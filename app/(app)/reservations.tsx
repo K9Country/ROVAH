@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -22,8 +23,10 @@ import { useAuth } from '../../services/auth-context';
 
 type BookingProperty = {
   name: string;
+  site_address: string;
   city: string;
   state: string;
+  postal_code: string;
 };
 
 type GuestBooking = {
@@ -118,7 +121,7 @@ export default function ReservationsScreen() {
       supabase
         .from('bookings')
         .select(
-          'id, property_id, start_at, end_at, dog_count, total_amount, payment_provider, loyalty_pass_offer_id, member_loyalty_pass_id, status, payment_status, stripe_checkout_session_id, properties(name, city, state)'
+          'id, property_id, start_at, end_at, dog_count, total_amount, payment_provider, loyalty_pass_offer_id, member_loyalty_pass_id, status, payment_status, stripe_checkout_session_id, properties(name, site_address, city, state, postal_code)'
         )
         .eq('guest_id', session.user.id)
         .order('start_at', { ascending: true }),
@@ -337,6 +340,16 @@ export default function ReservationsScreen() {
     booking.status === 'confirmed' &&
     new Date(booking.start_at).getTime() - currentTime >= cancellationWindowMs;
 
+  const openDirections = async (address: string) => {
+    try {
+      await Linking.openURL(
+        `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`
+      );
+    } catch {
+      Alert.alert('Directions unavailable', 'We could not open a directions app on this device.');
+    }
+  };
+
   const cancelBooking = async (booking: GuestBooking) => {
     try {
       setCancellingBookingId(booking.id);
@@ -374,6 +387,14 @@ export default function ReservationsScreen() {
     const propertyLocation = booking.properties
       ? `${booking.properties.city}, ${booking.properties.state}`
       : 'ROVAH listing';
+    const propertyAddress = booking.properties
+      ? [
+        booking.properties.site_address,
+        booking.properties.city,
+        booking.properties.state,
+        booking.properties.postal_code,
+      ].filter(Boolean).join(', ')
+      : '';
     const cancellationAvailable = canCancel(booking);
     const isCancelling = cancellingBookingId === booking.id;
     const isConfirmingCancellation = bookingToCancelId === booking.id;
@@ -416,6 +437,19 @@ export default function ReservationsScreen() {
         <Text style={styles.visitDetails}>
           {booking.dog_count} {booking.dog_count === 1 ? 'dog' : 'dogs'} · ${Number(booking.total_amount).toFixed(2)}
         </Text>
+        {isUpcoming && booking.status === 'confirmed' && propertyAddress ? (
+          <Pressable
+            accessibilityHint="Opens directions in your maps app"
+            accessibilityLabel={`Get directions to ${propertyAddress}`}
+            accessibilityRole="link"
+            onPress={() => void openDirections(propertyAddress)}
+            style={({ pressed }) => [styles.directionsCard, pressed && styles.buttonPressed]}
+          >
+            <Text style={styles.directionsEyebrow}>VISIT ADDRESS</Text>
+            <Text selectable style={styles.directionsAddress}>{propertyAddress}</Text>
+            <Text style={styles.directionsLink}>Get directions</Text>
+          </Pressable>
+        ) : null}
         {subscriptionCreditsRemaining !== undefined ? <View style={styles.subscriptionBalanceCard}><Text style={styles.subscriptionBalanceLabel}>SUBSCRIPTION VISITS REMAINING</Text><Text style={styles.subscriptionBalanceValue}>{subscriptionCreditsRemaining} {subscriptionCreditsRemaining === 1 ? 'visit' : 'visits'} remaining</Text></View> : null}
         <Text style={styles.paymentStatusText}>
           {booking.payment_status === 'paid'
@@ -564,7 +598,7 @@ export default function ReservationsScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.title}>My Unleashes</Text>
+        <Text style={styles.title}>Unleashed Reservations</Text>
         <Text style={styles.description}>
           Started visits appear first, followed by upcoming Unleashes. Completed visits are ready for review.
         </Text>
@@ -588,7 +622,7 @@ export default function ReservationsScreen() {
               {startedBookings.map((booking) => renderBooking(booking, false, true))}
             </> : null}
 
-            <Text style={styles.sectionTitle}>Upcoming Unleashes</Text>
+            <Text style={styles.sectionTitle}>Upcoming</Text>
             {upcomingBookings.length > 0 ? (
               upcomingBookings.map((booking) => renderBooking(booking, true))
             ) : (
@@ -655,6 +689,10 @@ const styles = StyleSheet.create({
   visitDate: { color: colors.forest, fontSize: 16, fontWeight: '900', marginTop: 18 },
   visitTime: { color: colors.brown, fontSize: 15, fontWeight: '800', marginTop: 4 },
   visitDetails: { color: colors.muted, fontSize: 14, marginTop: 7 },
+  directionsCard: { backgroundColor: colors.lightGreen, borderColor: '#91B58D', borderRadius: 14, borderWidth: 1, marginTop: 16, padding: 14 },
+  directionsEyebrow: { color: colors.olive, fontSize: 10, fontWeight: '900', letterSpacing: 1.1 },
+  directionsAddress: { color: colors.forest, fontSize: 14, fontWeight: '900', lineHeight: 20, marginTop: 5 },
+  directionsLink: { color: colors.brown, fontSize: 14, fontWeight: '900', marginTop: 8, textDecorationLine: 'underline' },
   paymentStatusText: { color: colors.muted, fontSize: 12, fontStyle: 'italic', lineHeight: 18, marginTop: 5 },
   dogsSection: { borderTopColor: colors.border, borderTopWidth: 1, marginTop: 16, paddingTop: 14 },
   dogsSectionTitle: { color: colors.forest, fontSize: 14, fontWeight: '900', marginBottom: 5 },
