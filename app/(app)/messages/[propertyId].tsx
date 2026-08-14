@@ -361,7 +361,14 @@ export default function PropertyMessageThreadScreen() {
 
     try {
       setIsUploadingImage(true);
-      const upload = await prepareImageUpload(asset, { maxDimension: 1600, compress: 0.78 });
+      // On web, Expo provides the selected browser File directly. Uploading
+      // that file avoids the browser image-manipulation/fetch round-trip that
+      // was preventing hosts from attaching a photo to a member message.
+      const upload = await prepareImageUpload(asset, {
+        maxDimension: 1600,
+        compress: 0.78,
+        useSourceFileOnWeb: true,
+      });
       const path = `${conversation.id}/${activeUserId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${upload.extension}`;
       const { error: uploadError } = await supabase.storage
         .from('message-images')
