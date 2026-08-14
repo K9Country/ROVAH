@@ -51,7 +51,11 @@ export default function WelcomeScreen() {
 
   // The historic welcome screen stays in this file for reference, but all
   // unauthenticated visitors now begin at the dedicated choice page.
-  if (!isLoading && !session) {
+  // A restored session can be unusable when its account role is no longer
+  // available (for example after an expired or failed session refresh). Do
+  // not leave the app blank in that state: send the person to the entry flow
+  // where they can sign in again.
+  if (!isLoading && (!session || (!isMember && !isHost))) {
     return <Redirect href="/choose-path" />;
   }
 
