@@ -5,6 +5,7 @@ import '../global.css';
  
 import { colors } from '../constants/theme';
 import { SideBackNavigation } from '../components/side-back-navigation';
+import { AppErrorBoundary, ClientErrorMonitor } from '../components/client-error-monitor';
 import { AuthProvider, useAuth } from '../services/auth-context';
  
 function RootNavigator() {
@@ -44,12 +45,15 @@ function RootNavigator() {
  
 export default function RootLayout() {
   return (
-    <View style={styles.appShell}>
-      <AuthProvider>
-        <RootNavigator />
-        <SideBackNavigation />
-      </AuthProvider>
-    </View>
+    <AppErrorBoundary>
+      <View style={styles.appShell}>
+        <ClientErrorMonitor />
+        <AuthProvider>
+          <RootNavigator />
+          <SideBackNavigation />
+        </AuthProvider>
+      </View>
+    </AppErrorBoundary>
   );
 }
  
