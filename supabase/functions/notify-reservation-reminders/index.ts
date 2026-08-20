@@ -94,6 +94,7 @@ Deno.serve(async (req) => {
   const accountSid = Deno.env.get('TWILIO_ACCOUNT_SID');
   const authToken = Deno.env.get('TWILIO_AUTH_TOKEN');
   const from = toE164(Deno.env.get('TWILIO_FROM_NUMBER') ?? '');
+  const appUrl = (Deno.env.get('APP_URL') ?? 'https://rovah.dog').replace(/\/$/, '');
   if (!accountSid || !authToken || !from) return new Response('SMS is not configured', { status: 503 });
 
   try {
@@ -106,7 +107,7 @@ Deno.serve(async (req) => {
     const windowEnd = new Date(now + 70 * 60_000).toISOString();
     const { data: bookings, error } = await admin
       .from('bookings')
-      .select('id, guest_id, start_at, end_at, dog_count, status, booking_dogs(name), properties(name, host_id, site_address, city, state, postal_code)')
+      .select('id, guest_id, start_at, end_at, dog_count, status, booking_dogs(name), properties(id, name, host_id, site_address, city, state, postal_code)')
       .eq('status', 'confirmed')
       .gte('start_at', windowStart)
       .lte('start_at', windowEnd)
@@ -131,6 +132,8 @@ Deno.serve(async (req) => {
       const guestName = guest?.full_name?.trim() || 'Your guest';
       const dogNames = (booking.booking_dogs ?? []).map((dog) => dog.name?.trim()).filter(Boolean);
       const dogs = dogNames.length > 0 ? dogNames.join(', ') : `${booking.dog_count ?? 0} dog${booking.dog_count === 1 ? '' : 's'}`;
+      const guestReservationUrl = `${appUrl}/reservations?bookingId=${encodeURIComponent(booking.id)}`;
+      const hostReservationUrl = `${appUrl}/host-reservations?propertyId=${encodeURIComponent(property.id)}&bookingId=${encodeURIComponent(booking.id)}`;
       const [hostResult, guestResult] = await Promise.all([
         sendSms({
           admin,
@@ -138,7 +141,7 @@ Deno.serve(async (req) => {
           recipientUserId: property.host_id,
           phone: host?.phone ?? null,
           eventType: 'reservation_reminder_host',
-          body: `ROVAH • VISIT STARTS IN 1 HOUR\n\nSite: ${property.name || 'Your private space'}\nGuest: ${guestName}\nDate: ${date}\nTime: ${startTime}–${endTime}\nDogs: ${dogs}\n\nOpen ROVAH to prepare for this visit.\n\n${smsFooter}`,
+          body: `ROVAH • VISIT STARTS IN 1 HOUR\n\nSite: ${property.name || 'Your private space'}\nGuest: ${guestName}\nDate: ${date}\nTime: ${startTime}–${endTime}\nDogs: ${dogs}\n\nPrepare for this visit in ROVAH:\n${hostReservationUrl}\n\n${smsFooter}`,
           accountSid,
           authToken,
           from,
@@ -149,7 +152,7 @@ Deno.serve(async (req) => {
           recipientUserId: booking.guest_id,
           phone: guest?.phone ?? null,
           eventType: 'reservation_reminder_guest',
-          body: `ROVAH • YOUR VISIT STARTS IN 1 HOUR\n\nSite: ${property.name || 'Your private space'}\nAddress: ${address || 'Open ROVAH for the site address.'}\nDate: ${date}\nTime: ${startTime}–${endTime}\nDogs: ${dogs}\n\nOpen ROVAH for your visit details.\n\n${smsFooter}`,
+          body: `ROVAH • YOUR VISIT STARTS IN 1 HOUR\n\nSite: ${property.name || 'Your private space'}\nAddress: ${address || 'Open ROVAH for the site address.'}\nDate: ${date}\nTime: ${startTime}–${endTime}\nDogs: ${dogs}\n\nOpen your visit details in ROVAH:\n${guestReservationUrl}\n\n${smsFooter}`,
           accountSid,
           authToken,
           from,

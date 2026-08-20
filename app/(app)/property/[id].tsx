@@ -47,6 +47,7 @@ type SlotPickerKind = 'start' | 'end' | null;
 type TimeSlotOption = { time: Date; isAvailable: boolean };
 
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+let availabilitySubscriptionSequence = 0;
 
 const amenityLabels: Record<string, string> = {
   water: 'Water bowl', shade: 'Shade', picnic_table: 'Picnic table', restroom: 'Restroom',
@@ -153,6 +154,7 @@ export default function PropertyDetailsScreen() {
   const [reservationError, setReservationError] = useState<string | null>(null);
   const [reservationConfirmation, setReservationConfirmation] = useState<ReservationConfirmation | null>(null);
   const [needsGuestProfile, setNeedsGuestProfile] = useState(false);
+  const [needsDogProfile, setNeedsDogProfile] = useState(false);
   const recordedViewPropertyId = useRef<string | null>(null);
 
   useEffect(() => {
@@ -301,8 +303,12 @@ export default function PropertyDetailsScreen() {
       }, 250);
     };
 
+    // The search screen can mount a second copy of this listing before the
+    // prior copy finishes closing. This module-level sequence stays unique
+    // across those component instances, preventing callback registration on
+    // an already-subscribed Realtime channel.
     const channel = supabase
-      .channel(`property-booking-availability:${id}`)
+      .channel(`property-booking-availability:${id}:${++availabilitySubscriptionSequence}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'property_availability', filter: `property_id=eq.${id}` }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'property_date_availability', filter: `property_id=eq.${id}` }, scheduleRefresh)
       .subscribe();
@@ -387,7 +393,11 @@ export default function PropertyDetailsScreen() {
         .select('id, name, breed, size, behavior_traits')
         .eq('user_id', session.user.id)
         .order('created_at', { ascending: true });
-      if (!error) setDogProfiles((data ?? []).map((dog) => ({ ...dog, behavior_traits: Array.isArray(dog.behavior_traits) ? dog.behavior_traits : [] })) as BookingDog[]);
+      if (!error) {
+        const profiles = (data ?? []).map((dog) => ({ ...dog, behavior_traits: Array.isArray(dog.behavior_traits) ? dog.behavior_traits : [] })) as BookingDog[];
+        setDogProfiles(profiles);
+        setNeedsDogProfile(profiles.length === 0);
+      }
       setIsDogProfilesLoading(false);
     };
 
@@ -611,10 +621,7 @@ export default function PropertyDetailsScreen() {
     }
     if (!dogProfiles.length) {
       setReservationError('Add at least one Dog Profile before confirming a reservation.');
-      Alert.alert('Add a dog profile first', 'Create a Dog Profile before reserving so your host knows which dog is visiting.', [
-        { text: 'Create Dog Profile', onPress: () => router.push('/dog-profiles' as never) },
-        { text: 'Not now', style: 'cancel' },
-      ]);
+      router.push(`/dog-profiles?returnTo=/property/${property.id}` as never);
       return;
     }
     if (!selectedDogIds.length) {
@@ -849,6 +856,7 @@ export default function PropertyDetailsScreen() {
         <View style={styles.bookingCard}>
           <Text style={styles.bookingEyebrow}>TIME TO UNLEASH</Text><Text style={styles.bookingTitle}>Book this private space</Text>
           {needsGuestProfile ? <Pressable accessibilityRole="button" onPress={() => router.push(`/profile?returnTo=/property/${property.id}` as never)} style={styles.profileRequiredCard}><Text style={styles.profileRequiredTitle}>Complete your guest profile before reserving</Text><Text style={styles.profileRequiredText}>Add your private contact and dog details once, then return here to finish this reservation.</Text><Text style={styles.profileRequiredLink}>Complete guest profile →</Text></Pressable> : null}
+          {needsDogProfile ? <Pressable accessibilityRole="button" onPress={() => router.push(`/dog-profiles?returnTo=/property/${property.id}` as never)} style={styles.profileRequiredCard}><Text style={styles.profileRequiredTitle}>Complete a Dog Profile before reserving</Text><Text style={styles.profileRequiredText}>Add the dog who will be visiting, then return here to finish this reservation.</Text><Text style={styles.profileRequiredLink}>Complete Dog Profile →</Text></Pressable> : null}
           {property.is_temporarily_closed ? <Text style={styles.temporarilyClosedText}>This private space is temporarily closed and is not accepting new reservations.</Text> : null}
           <Text style={styles.fieldLabel}>Select attending dogs</Text>
           <Text style={styles.attendingDogsIntro}>Choose every dog coming to this visit. Your host will receive each selected dog’s name, breed, size, and behavior traits.</Text>

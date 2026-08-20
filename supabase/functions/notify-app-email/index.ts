@@ -181,16 +181,16 @@ Deno.serve(async (req) => {
         smsNotifications.push({
           recipient: toE164(guestProfile?.phone ?? '')!,
           body: isSubscriptionPurchase
-            ? `ROVAH • SUBSCRIPTION CONFIRMED\n\nSite: ${property.name || 'Your private space'}\nPlan: ${offer?.name || 'ROVAH subscription'}\nCredits: ${subscriptionPass?.credit_hours_total ?? offer?.credit_count ?? '—'} one-hour visits\nValid through: ${smsDate(subscriptionPass?.expires_at ?? null, siteTimeZone)}\n\nOpen ROVAH to view your subscription.\n\n${smsFooter}`
-            : `ROVAH • RESERVATION CONFIRMED\n\n${smsVisitDetails}\nTotal: ${currency(booking.total_amount)}\n\nOpen ROVAH for visit details.\n\n${smsFooter}`,
+            ? `ROVAH • SUBSCRIPTION CONFIRMED\n\nSite: ${property.name || 'Your private space'}\nPlan: ${offer?.name || 'ROVAH subscription'}\nCredits: ${subscriptionPass?.credit_hours_total ?? offer?.credit_count ?? '—'} one-hour visits\nValid through: ${smsDate(subscriptionPass?.expires_at ?? null, siteTimeZone)}\n\nOpen your subscription in ROVAH:\n${guestReservationUrl}\n\n${smsFooter}`
+            : `ROVAH • RESERVATION CONFIRMED\n\n${smsVisitDetails}\nTotal: ${currency(booking.total_amount)}\n\nOpen your visit details in ROVAH:\n${guestReservationUrl}\n\n${smsFooter}`,
         });
       }
       if (booking.status === 'confirmed' && hostSmsEnabled) {
         smsNotifications.push({
           recipient: toE164(hostProfile?.phone ?? '')!,
           body: isSubscriptionPurchase
-            ? `ROVAH • SUBSCRIPTION PURCHASE\n\nSite: ${property.name || 'Your private space'}\nGuest: ${guestName}\nPlan: ${offer?.name || 'ROVAH subscription'}\nCredits purchased: ${subscriptionPass?.credit_hours_total ?? offer?.credit_count ?? '—'} one-hour visits\n\nOpen ROVAH to view the purchase.\n\n${smsFooter}`
-            : `ROVAH • NEW RESERVATION\n\n${smsVisitDetails}\nGuest: ${guestName}\nReservation total: ${currency(booking.total_amount)}\n\nOpen ROVAH to manage this visit.\n\n${smsFooter}`,
+            ? `ROVAH • SUBSCRIPTION PURCHASE\n\nSite: ${property.name || 'Your private space'}\nGuest: ${guestName}\nPlan: ${offer?.name || 'ROVAH subscription'}\nCredits purchased: ${subscriptionPass?.credit_hours_total ?? offer?.credit_count ?? '—'} one-hour visits\n\nView the purchase in ROVAH:\n${hostReservationUrl}\n\n${smsFooter}`
+            : `ROVAH • NEW RESERVATION\n\n${smsVisitDetails}\nGuest: ${guestName}\nReservation total: ${currency(booking.total_amount)}\n\nManage this visit in ROVAH:\n${hostReservationUrl}\n\n${smsFooter}`,
         });
       }
     }
@@ -241,8 +241,8 @@ Deno.serve(async (req) => {
         smsNotifications.push({
           recipient: toE164(recipientProfile?.phone ?? '')!,
           body: text
-            ? `ROVAH • NEW MESSAGE\n\nFrom: ${senderName}\nSite: ${property?.name || 'Your private space'}\n\n${text}\n\nOpen ROVAH to reply.\n\n${smsFooter}`
-            : `ROVAH • NEW PHOTO\n\nFrom: ${senderName}\nSite: ${property?.name || 'Your private space'}\n\nA photo was shared in your ROVAH conversation. Open ROVAH to view it.\n\n${smsFooter}`,
+            ? `ROVAH • NEW MESSAGE\n\nFrom: ${senderName}\nSite: ${property?.name || 'Your private space'}\n\n${text}\n\nReply in ROVAH:\n${messagesUrl}\n\n${smsFooter}`
+            : `ROVAH • NEW PHOTO\n\nFrom: ${senderName}\nSite: ${property?.name || 'Your private space'}\n\nA photo was shared in your ROVAH conversation. View it here:\n${messagesUrl}\n\n${smsFooter}`,
         });
       }
     }

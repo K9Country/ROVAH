@@ -98,8 +98,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
+      // Updating parent-profile metadata emits USER_UPDATED. The account role
+      // has not changed, so reloading it here temporarily unmounts the router
+      // and can reveal the dashboard during the first-time Dog Profile handoff.
+      if (event === 'USER_UPDATED') return;
       // Supabase holds an internal auth lock while this callback runs. Start
       // the role lookup immediately after it returns so sign-in cannot stall.
       const resolutionVersion = pendingAuthStateResolutionVersion.current + 1;

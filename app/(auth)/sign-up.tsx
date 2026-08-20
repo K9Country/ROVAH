@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
+    Animated,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -109,6 +110,7 @@ export default function SignUpScreen() {
   const [releaseAcknowledged, setReleaseAcknowledged] = useState(false);
   const [openLegalDocument, setOpenLegalDocument] = useState<'terms-of-service' | 'liability-waiver-release' | null>(null);
   const [signupError, setSignupError] = useState<string | null>(null);
+  const createAccountPulse = useRef(new Animated.Value(1)).current;
 
   const signInRoute = intent === 'host' ? '/sign-in?intent=host' : '/sign-in';
   const verificationRoute = `/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}&intent=${intent === 'host' ? 'host' : 'guest'}`;
@@ -118,6 +120,23 @@ export default function SignUpScreen() {
       setEmail(initialEmail);
     }
   }, [initialEmail]);
+
+  useEffect(() => {
+    if (!legalAccepted || isLoading) {
+      createAccountPulse.stopAnimation();
+      createAccountPulse.setValue(1);
+      return;
+    }
+
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(createAccountPulse, { toValue: 0.6, duration: 700, useNativeDriver: true }),
+        Animated.timing(createAccountPulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+      ])
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [createAccountPulse, isLoading, legalAccepted]);
 
   const handleEmailChange = (value: string) => {
     setEmail(value);
@@ -600,24 +619,26 @@ export default function SignUpScreen() {
             </View>
             )}
 
-            <Pressable
-              accessibilityRole="button"
-              disabled={isLoading || !legalAccepted}
-              onPress={handleSignUp}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                pressed && styles.buttonPressed,
-                isLoading && styles.buttonDisabled,
-              ]}
-            >
-              {isLoading ? (
-                <ActivityIndicator color="#FFFDF8" />
-              ) : (
-                <Text style={styles.primaryButtonText}>
-                  {intent === 'host' ? 'Accept and Create My ROVAH Account' : 'Accept and Create My ROVAH Account'}
-                </Text>
-              )}
-            </Pressable>
+            <Animated.View style={legalAccepted && !isLoading ? { opacity: createAccountPulse } : undefined}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isLoading || !legalAccepted}
+                onPress={handleSignUp}
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && styles.buttonPressed,
+                  !legalAccepted && styles.buttonDisabled,
+                ]}
+              >
+                {isLoading ? (
+                  <ActivityIndicator color="#FFFDF8" />
+                ) : (
+                  <Text style={styles.primaryButtonText}>
+                    {intent === 'host' ? 'Accept and Create My ROVAH Account' : 'Accept and Create My ROVAH Account'}
+                  </Text>
+                )}
+              </Pressable>
+            </Animated.View>
 
             {signupError ? (
               <View accessibilityRole="alert" style={styles.signupErrorBox}>
@@ -979,7 +1000,7 @@ const styles = StyleSheet.create({
   },
  
   buttonDisabled: {
-    opacity: 0.65,
+    opacity: 0.5,
   },
 
   waiverCard: {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors } from '../../constants/theme';
+import { colors, shadows } from '../../constants/theme';
 import { memberUi } from '../../constants/member-ui';
 import { HostPageGuide } from '../../components/host-page-guide';
 import { dogBreeds } from '../../constants/dog-breeds';
@@ -178,12 +178,11 @@ export default function DogProfilesScreen() {
       const savedDogs = await loadDogs();
       await synchronizeDogCount(savedDogs.length);
       resetForm();
-      if (returnTo === 'parent' && savedDogs.length > 0) {
-        Alert.alert(
-          'Dog profile saved',
-          photoUploadMessage || 'Return to Parent Profile to finish saving your member information.',
-          [{ text: 'Return to Parent Profile', onPress: () => router.replace('/profile?onboarding=true') }]
-        );
+      const safeReturnTo = typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : null;
+      if (safeReturnTo && savedDogs.length > 0) {
+        router.replace(safeReturnTo as never);
+      } else if (returnTo === 'parent' && savedDogs.length > 0) {
+        router.replace('/search');
       } else if (isOnboarding && savedDogs.length > 0) {
         Alert.alert(
           'Dog profile saved',
@@ -273,7 +272,7 @@ export default function DogProfilesScreen() {
   return <SafeAreaView style={styles.safeArea}>
     <Stack.Screen options={{ title: 'Dog Profiles' }} />
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboardView}>
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false} style={styles.scrollView}>
         <View style={styles.hero}>
           <Text style={styles.eyebrow}>DOG PROFILES</Text>
           <Text style={styles.title}>Every dog deserves{`\n`}their own profile.</Text>
@@ -290,6 +289,18 @@ export default function DogProfilesScreen() {
           <View style={styles.dogCopy}><Text style={[styles.dogName, memberUi.cardTitle]}>{dog.name}</Text><Text style={[styles.dogDetails, memberUi.cardDescription]}>{[dog.breed, dog.age, dog.size].filter(Boolean).join(' · ') || 'Details can be added anytime.'}</Text>{dog.behavior_traits.length ? <View style={styles.traitPreview}>{dog.behavior_traits.map((trait) => <View key={trait} style={styles.traitChip}><Text style={styles.traitChipText}>{trait}</Text></View>)}</View> : dog.temperament ? <Text style={styles.dogTemperament}>{dog.temperament}</Text> : null}</View>
           <View style={styles.cardActions}><Pressable accessibilityRole="button" onPress={() => startEditing(dog)} style={styles.textAction}><Text style={styles.textActionText}>Edit</Text></Pressable></View>
         </View>)}
+        {dogs.length > 0 ? <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Choose Your Place to Unleash"
+          onPress={() => router.replace('/search')}
+          style={({ pressed }) => [styles.findSpaceCard, pressed && styles.findSpaceCardPressed]}
+        >
+          <View style={styles.findSpaceContent}>
+            <Text style={styles.findSpaceTitle}>Choose Your Place to Unleash</Text>
+            <Text style={styles.findSpaceDescription}>Discover secure outdoor properties where your family and dog can relax without crowds or unfamiliar dogs.</Text>
+            <Text style={styles.findSpaceLink}>Search properties →</Text>
+          </View>
+        </Pressable> : null}
         {isFormOpen ? <View style={styles.formCard}>
           <Text style={styles.formTitle}>{editingId ? 'Edit dog profile' : 'Add a dog'}</Text><Text style={styles.formIntro}>You can add more details anytime.</Text>
           <View style={styles.photoField}>
@@ -332,9 +343,6 @@ export default function DogProfilesScreen() {
           {editingId ? <Pressable accessibilityRole="button" accessibilityLabel="Delete this dog profile" disabled={isSaving} onPress={() => { const dog = dogs.find((candidate) => candidate.id === editingId); if (dog) void deleteDog(dog); }} style={[styles.deleteProfileButton, isSaving && styles.buttonDisabled]}>{isSaving ? <ActivityIndicator color={colors.brown} /> : <Text style={styles.deleteProfileButtonText}>Delete Dog Profile</Text>}</Pressable> : null}
           {!isOnboarding || editingId ? <Pressable accessibilityRole="button" disabled={isSaving} onPress={resetForm} style={styles.cancelButton}><Text style={styles.cancelButtonText}>Cancel</Text></Pressable> : null}
         </View> : null}
-        <Pressable accessibilityRole="button" onPress={() => router.replace('/profile?onboarding=true')} style={styles.returnToParentButton}>
-          <Text style={styles.returnToParentButtonText}>Return to Parent Profile</Text>
-        </Pressable>
         <HostPageGuide
           title="How to use Dog Profiles"
           intro="Dog Profiles help you choose which dogs attend each visit and give hosts the details needed to prepare."
@@ -401,7 +409,7 @@ function Field({ error, label, multiline, onChangeText, placeholder, required, v
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.cream }, keyboardView: { flex: 1 }, container: { padding: 20, paddingBottom: 44 },
+  safeArea: { flex: 1, backgroundColor: colors.cream }, keyboardView: { flex: 1 }, scrollView: { flex: 1 }, container: { flexGrow: 1, padding: 20, paddingBottom: 120 },
   hero: { backgroundColor: colors.forest, borderRadius: 24, padding: 22 }, eyebrow: { color: colors.gold, fontSize: 12, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 }, title: { color: colors.warmWhite, fontSize: 30, fontWeight: '900', lineHeight: 36 }, heroText: { color: '#E4EDE0', fontSize: 15, lineHeight: 22, marginTop: 14 },
   infoCard: { backgroundColor: colors.lightGreen, borderColor: '#C4D2B6', borderRadius: 18, borderWidth: 1, marginTop: 16, padding: 16 }, infoTitle: { color: colors.forest, fontSize: 16, fontWeight: '900', marginBottom: 5 }, infoText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   sectionHeader: { alignItems: 'flex-end', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 13, marginTop: 28 }, sectionTitle: { color: colors.forest, fontSize: 23, fontWeight: '900', lineHeight: 29 }, sectionDescription: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 3 }, addButton: { alignItems: 'center', borderColor: colors.brown, borderRadius: 12, borderWidth: 1, justifyContent: 'center', marginLeft: 12, minHeight: 42, paddingHorizontal: 12 }, addButtonText: { color: colors.brown, fontSize: 14, fontWeight: '900' }, loading: { paddingVertical: 42 },
@@ -411,7 +419,7 @@ const styles = StyleSheet.create({
   breedPickerButton: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 13, borderWidth: 1, flexDirection: 'row', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: 14 }, pickerError: { borderColor: colors.red, borderWidth: 2 }, breedPickerText: { color: colors.forest, flex: 1, fontSize: 16 }, breedPickerPlaceholder: { color: '#8A877D' }, breedPickerChevron: { color: colors.brown, fontSize: 22, fontWeight: '900', marginLeft: 12, marginTop: -4 },
   sizeChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 5 }, sizeChoice: { backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 16, borderWidth: 1, justifyContent: 'center', minHeight: 38, paddingHorizontal: 12 }, sizeChoiceError: { borderColor: colors.red }, sizeChoiceSelected: { backgroundColor: colors.forest, borderColor: colors.forest }, sizeChoiceText: { color: colors.forest, fontSize: 13, fontWeight: '800' }, sizeChoiceTextSelected: { color: colors.warmWhite }, sizeError: { marginBottom: 16 },
   statusBanner: { backgroundColor: '#FCEDEB', borderColor: '#E9B7B0', borderRadius: 13, borderWidth: 1, marginBottom: 14, padding: 13 }, statusText: { color: colors.red, fontSize: 14, fontWeight: '800', lineHeight: 20 }, primaryButton: { alignItems: 'center', backgroundColor: colors.brown, borderRadius: 14, justifyContent: 'center', minHeight: 54, paddingHorizontal: 18 }, primaryButtonText: { color: colors.warmWhite, fontSize: 16, fontWeight: '900' }, buttonDisabled: { opacity: 0.65 }, cancelButton: { alignItems: 'center', justifyContent: 'center', marginTop: 6, minHeight: 46 }, cancelButtonText: { color: colors.forest, fontSize: 15, fontWeight: '900' },
-  returnToParentButton: { alignItems: 'center', justifyContent: 'center', marginTop: 22, minHeight: 48 }, returnToParentButtonText: { color: colors.forest, fontSize: 15, fontWeight: '900' },
+  findSpaceCard: { backgroundColor: colors.forest, borderColor: '#315738', borderRadius: 18, borderWidth: 1, marginBottom: 12, marginTop: 12, paddingHorizontal: 14, paddingVertical: 12, ...shadows.card }, findSpaceCardPressed: { opacity: 0.75 }, findSpaceContent: { flex: 1 }, findSpaceTitle: { color: colors.warmWhite, fontSize: 19, fontWeight: '900', marginBottom: 6 }, findSpaceDescription: { color: colors.cream, fontSize: 13, lineHeight: 19 }, findSpaceLink: { color: '#F0B56F', fontSize: 13, fontWeight: '800', marginTop: 8 },
   modalBackdrop: { backgroundColor: 'rgba(20, 38, 24, 0.58)', flex: 1, justifyContent: 'flex-end' }, breedModal: { backgroundColor: colors.cream, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '84%', padding: 20 }, breedModalHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 }, breedModalTitle: { color: colors.forest, fontSize: 20, fontWeight: '900' }, closeButton: { alignItems: 'center', justifyContent: 'center', minHeight: 38, paddingHorizontal: 4 }, closeButtonText: { color: colors.brown, fontSize: 14, fontWeight: '900' }, breedSearchInput: { backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 13, borderWidth: 1, color: colors.forest, fontSize: 16, minHeight: 50, paddingHorizontal: 14 }, breedList: { marginTop: 12 }, breedOption: { borderBottomColor: colors.border, borderBottomWidth: 1, justifyContent: 'center', minHeight: 50, paddingHorizontal: 6 }, breedOptionSelected: { backgroundColor: colors.lightGreen }, breedOptionText: { color: colors.forest, fontSize: 16 }, breedOptionTextSelected: { fontWeight: '900' }, noBreedsText: { color: colors.muted, fontSize: 15, lineHeight: 21, paddingVertical: 22, textAlign: 'center' },
   ageModal: { backgroundColor: colors.cream, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '72%', padding: 20 }, behaviorModal: { backgroundColor: colors.cream, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '78%', padding: 20 }, behaviorIntro: { color: colors.muted, fontSize: 14, lineHeight: 20 }, behaviorList: { marginTop: 16 }, behaviorGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingBottom: 12 }, behaviorOption: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 14, borderWidth: 1, justifyContent: 'center', minHeight: 48, paddingHorizontal: 10, width: '47.5%' }, behaviorOptionSelected: { backgroundColor: colors.forest, borderColor: colors.forest }, behaviorOptionText: { color: colors.forest, fontSize: 13, fontWeight: '800', lineHeight: 17, textAlign: 'center' }, behaviorOptionTextSelected: { color: colors.warmWhite },
 });

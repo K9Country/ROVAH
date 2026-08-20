@@ -841,10 +841,9 @@ export default function SearchScreen() {
 
             <View style={styles.searchHeaderContent}>
             <View style={styles.searchPanel}>
-              <Text style={styles.inputLabel}>
-                Find your place to Unleash
-              </Text>
+              <Text style={styles.growthMessage}>Stay with us as we grow and add new properties for our guests.</Text>
 
+              <View style={styles.hiddenSearchControls}>
               <TextInput
                 accessibilityLabel="Search by city, ZIP code, or property name"
                 autoCapitalize="words"
@@ -894,6 +893,7 @@ export default function SearchScreen() {
                   Your saved search preferences are applied. Open Filter to update them.
                 </Text>
               ) : null}
+              </View>
 
             </View>
             </View>
@@ -1284,6 +1284,16 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
   },
+
+  growthMessage: {
+    color: colors.forest,
+    fontSize: 17,
+    fontWeight: '800',
+    lineHeight: 24,
+    textAlign: 'center',
+  },
+
+  hiddenSearchControls: { display: 'none' },
 
   locationButtonDisabled: {
     opacity: 0.6,

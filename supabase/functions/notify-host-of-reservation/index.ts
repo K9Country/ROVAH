@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
 
     const { data: property, error: propertyError } = await adminClient
       .from('properties')
-      .select('name, host_id')
+      .select('id, name, host_id')
       .eq('id', booking.property_id)
       .maybeSingle();
     if (propertyError || !property) {
@@ -100,6 +100,7 @@ Deno.serve(async (req) => {
     const accountSid = Deno.env.get('TWILIO_ACCOUNT_SID');
     const authToken = Deno.env.get('TWILIO_AUTH_TOKEN');
     const from = Deno.env.get('TWILIO_FROM_NUMBER');
+    const appUrl = (Deno.env.get('APP_URL') ?? 'https://rovah.dog').replace(/\/$/, '');
     if (!accountSid || !authToken || !from) {
       await adminClient.from('bookings').update({ host_sms_notification_claimed_at: null }).eq('id', booking.id);
       return json({ error: 'SMS service is not configured' }, 503);
@@ -110,8 +111,8 @@ Deno.serve(async (req) => {
     const guestName = guest?.full_name?.trim() || 'A ROVAH member';
     const dogNames = (booking.booking_dogs ?? []).map((dog) => dog.name?.trim()).filter(Boolean);
     const dogs = dogNames.length > 0 ? dogNames.join(', ') : `${booking.dog_count ?? 0} dog${booking.dog_count === 1 ? '' : 's'}`;
-    const detailedMessage = `ROVAH • NEW RESERVATION\n\nSite: ${property.name || 'Your private space'}\nGuest: ${guestName}\nDate: ${date}\nTime: ${time.format(new Date(booking.start_at))}–${time.format(new Date(booking.end_at))}\nDogs: ${dogs}\nReservation total: $${Number(booking.total_amount ?? 0).toFixed(2)}\n\nOpen ROVAH to manage this visit.\n\nReply STOP to opt out or HELP for help.`;
-    const message = `ROVAH: Upcoming reservation at ${property.name}. ${guestName} is booked for ${date}, ${time.format(new Date(booking.start_at))}–${time.format(new Date(booking.end_at))} ET. Reply STOP to opt out or HELP for help.`;
+    const hostReservationUrl = `${appUrl}/host-reservations?propertyId=${encodeURIComponent(property.id)}&bookingId=${encodeURIComponent(booking.id)}`;
+    const detailedMessage = `ROVAH • NEW RESERVATION\n\nSite: ${property.name || 'Your private space'}\nGuest: ${guestName}\nDate: ${date}\nTime: ${time.format(new Date(booking.start_at))}–${time.format(new Date(booking.end_at))}\nDogs: ${dogs}\nReservation total: $${Number(booking.total_amount ?? 0).toFixed(2)}\n\nManage this visit in ROVAH:\n${hostReservationUrl}\n\nReply STOP to opt out or HELP for help.`;
     const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`, {
       method: 'POST',
       headers: {

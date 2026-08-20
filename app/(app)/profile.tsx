@@ -74,7 +74,6 @@ export default function GuestProfileScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleteWarningOpen, setIsDeleteWarningOpen] = useState(false);
-  const [isDogProfileRequiredOpen, setIsDogProfileRequiredOpen] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ProfileFieldName, string>>>({});
@@ -201,65 +200,7 @@ export default function GuestProfileScreen() {
     if (!result.canceled) setProfileImage(result.assets[0]);
   };
 
-  const saveParentProfileDraftAndOpenDogs = async () => {
-    if (!session?.user.id) return;
-
-    try {
-      setIsSaving(true);
-      const { error } = await supabase.from('guest_profiles').upsert(
-        {
-          user_id: session.user.id,
-          full_name: `${profile.first_name.trim()} ${profile.last_name.trim()}`.trim(),
-          first_name: profile.first_name.trim(),
-          last_name: profile.last_name.trim(),
-          email: profile.email.trim().toLowerCase(),
-          phone: profile.phone.trim(),
-          address_line1: profile.address_line1.trim(),
-          address_line2: profile.address_line2.trim(),
-          city: profile.city.trim(),
-          state: profile.state.trim().toUpperCase(),
-          postal_code: profile.postal_code.trim(),
-          dog_count: 0,
-          dog_details: profile.dog_details.trim(),
-          profile_completed_at: null,
-        },
-        { onConflict: 'user_id' }
-      );
-
-      if (error) throw error;
-
-      // Opening Dog Profiles must retain every Parent Profile choice, including
-      // optional SMS consent. Without this, the profile reloads the previous
-      // preference when the member returns from adding a dog.
-      if (smsUpdates !== savedSmsUpdates || (smsUpdates && profile.phone.trim() !== consentedSmsPhone)) {
-        const { error: smsError } = await supabase.rpc('set_sms_notification_preference', {
-          p_enabled: smsUpdates,
-          p_phone: profile.phone.trim(),
-          p_source: 'profile',
-        });
-        if (smsError) throw smsError;
-        setSavedSmsUpdates(smsUpdates);
-        if (smsUpdates) setConsentedSmsPhone(profile.phone.trim());
-      }
-
-      setIsDogProfileRequiredOpen(false);
-      router.push('/dog-profiles?returnTo=parent' as never);
-    } catch (error) {
-      setStatusMessage(
-        error instanceof Error
-          ? error.message
-          : 'We could not save your Parent Profile draft. Please try again.'
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const saveProfile = async () => {
-    if (!session?.user.id) {
-      return;
-    }
-
+  const validateParentProfile = () => {
     const validationErrors: Partial<Record<ProfileFieldName, string>> = {};
     if (!profile.first_name.trim()) validationErrors.first_name = 'Enter your first name.';
     if (!profile.last_name.trim()) validationErrors.last_name = 'Enter your last name.';
@@ -271,6 +212,15 @@ export default function GuestProfileScreen() {
     if (!profile.city.trim()) validationErrors.city = 'Enter your city.';
     if (!profile.state.trim()) validationErrors.state = 'Enter your state.';
     if (!profile.postal_code.trim()) validationErrors.postal_code = 'Enter your ZIP code.';
+    return validationErrors;
+  };
+
+  const saveProfile = async () => {
+    if (!session?.user.id) {
+      return;
+    }
+
+    const validationErrors = validateParentProfile();
 
     if (Object.keys(validationErrors).length) {
       setFieldErrors(validationErrors);
@@ -278,10 +228,7 @@ export default function GuestProfileScreen() {
       return;
     }
 
-    if (dogProfiles.length === 0) {
-      setIsDogProfileRequiredOpen(true);
-      return;
-    }
+    const needsFirstDogProfile = dogProfiles.length === 0;
 
     try {
       setIsSaving(true);
@@ -308,7 +255,7 @@ export default function GuestProfileScreen() {
           city: profile.city.trim(),
           state: profile.state.trim().toUpperCase(),
           postal_code: profile.postal_code.trim(),
-          dog_count: Math.max(1, dogProfiles.length),
+          dog_count: dogProfiles.length,
           dog_details: profile.dog_details.trim(),
           ...(profileImagePath ? { profile_image_path: profileImagePath } : {}),
           profile_completed_at: new Date().toISOString(),
@@ -327,24 +274,18 @@ export default function GuestProfileScreen() {
         if (smsUpdates) setConsentedSmsPhone(profile.phone.trim());
       }
 
-      const { error: authUpdateError } = await supabase.auth.updateUser({
-        data: {
-          full_name: `${profile.first_name.trim()} ${profile.last_name.trim()}`.trim(),
-          first_name: profile.first_name.trim(),
-          last_name: profile.last_name.trim(),
-        },
-      });
-
-      if (authUpdateError) {
-        throw authUpdateError;
-      }
-
       // The required saved home address is privately geocoded on the server.
       // Hosts receive only audience counts, never an address or coordinates.
       await syncPromotionAddress();
 
       setIsComplete(true);
       setStatusMessage('');
+      if (needsFirstDogProfile) {
+        // Push this onboarding step over Parent Profile. Replacing the screen
+        // briefly exposed the dashboard underneath during the native transition.
+        router.push('/dog-profiles?returnTo=parent&onboarding=true' as never);
+        return;
+      }
       router.replace('/dashboard?profileSaved=true' as never);
     } catch (error) {
       setStatusMessage(
@@ -431,7 +372,7 @@ export default function GuestProfileScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboardView}>
-        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false} style={styles.scrollView}>
           <View style={styles.profileHeader}>
             <View style={styles.profileHeaderCopy}>
               <Text style={styles.title}>Parent Profile</Text>
@@ -458,7 +399,7 @@ export default function GuestProfileScreen() {
             </View>
             <Field label="Email address" required error={fieldErrors.email} value={profile.email} onChangeText={(value) => updateProfile('email', value)} autoComplete="email" autoCapitalize="none" keyboardType="email-address" />
             <Field label="Phone number" required error={fieldErrors.phone} value={profile.phone} onChangeText={(value) => { const next = formatUsPhoneNumber(value); updateProfile('phone', next); if (next !== consentedSmsPhone) setSmsUpdates(false); }} autoComplete="tel" keyboardType="phone-pad" maxLength={12} placeholder="248-555-1234" />
-            <SmsConsent checked={smsUpdates} onChange={setSmsUpdates} />
+            <SmsConsent checked={smsUpdates} disabled={isComplete} onChange={setSmsUpdates} />
           </ProfileSection>
 
           <ProfileSection title="Private home address">
@@ -474,23 +415,8 @@ export default function GuestProfileScreen() {
               <Text style={styles.promotionLocationTitle}>Nearby promotions</Text>
               <Text style={styles.promotionLocationText}>When you save this required home address, ROVAH privately uses it to determine whether a site is within 50 miles. No device location permission or additional approval is needed.</Text>
             </View>
-          </ProfileSection>
-
-          <ProfileSection title="Your dogs">
-            <Text style={styles.privateNote}>Your saved dog profiles appear here. Add and update their information from Dog Profiles.</Text>
-            {dogProfiles.length ? <View style={styles.dogList}>{dogProfiles.map((dog, index) => <View key={dog.id} style={styles.dogRow}><Text style={styles.dogNumber}>{index + 1}</Text><Text style={styles.dogName}>{dog.name}</Text></View>)}</View> : <Text style={styles.noDogsText}>{isComplete ? 'No dog profiles yet. Add your first dog to complete your member information.' : 'Step 1: Save your Parent Profile details. Step 2: Add your dog profile.'}</Text>}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                if (isComplete) {
-                  router.push('/dog-profiles?returnTo=parent' as never);
-                  return;
-                }
-                void saveParentProfileDraftAndOpenDogs();
-              }}
-              style={styles.manageDogsButton}
-            >
-              <Text style={styles.manageDogsButtonText}>{isComplete ? 'Manage Dog Profiles' : 'Save Parent Draft & Add a Dog'}</Text>
+            <Pressable disabled={isSaving} onPress={saveProfile} style={[styles.saveParentProfileButton, isSaving && styles.primaryButtonDisabled]}>
+              {isSaving ? <ActivityIndicator color={colors.warmWhite} /> : <Text style={styles.primaryButtonText}>Save Parent Profile</Text>}
             </Pressable>
           </ProfileSection>
 
@@ -500,10 +426,6 @@ export default function GuestProfileScreen() {
           </View>
 
           {statusMessage ? <View style={styles.statusBanner}><Text style={styles.statusMessage}>{statusMessage}</Text></View> : null}
-
-          <Pressable disabled={isSaving} onPress={saveProfile} style={[styles.saveParentProfileButton, isSaving && styles.primaryButtonDisabled]}>
-            {isSaving ? <ActivityIndicator color={colors.warmWhite} /> : <Text style={styles.primaryButtonText}>Save Parent Profile</Text>}
-          </Pressable>
 
           <View style={styles.deleteSection}>
             <Text style={styles.deleteTitle}>Delete My Profile</Text>
@@ -525,8 +447,8 @@ export default function GuestProfileScreen() {
             tone="forest"
             steps={[
               { title: 'Complete the required details', text: 'Enter your contact information and home address, then save your profile.' },
-              { title: 'Manage your dogs', text: 'Add, update, or remove Dog Profiles. You need at least one dog before you can reserve a space.' },
-              { title: 'Save and continue', text: 'Save Parent Profile when every required field is complete. You can then return to the Member Dashboard.' },
+              { title: 'Add dog profiles next', text: 'Your first Parent Profile save takes you directly to Dog Profiles. You need at least one dog before you can reserve a space.' },
+              { title: 'Save and continue', text: 'After saving a dog, continue to Find Properties and book a private space.' },
               { title: 'Use Messages for questions', text: 'Reservation questions stay in ROVAH Messages without sharing your personal contact details.' },
               { title: 'Delete an account when needed', text: 'Delete My Profile permanently removes your member profile and personal data request. Reservation history may be retained only where records or safety requirements apply.' },
             ]}
@@ -544,17 +466,6 @@ export default function GuestProfileScreen() {
             </Pressable>
             <Pressable accessibilityRole="button" disabled={isDeleting} onPress={() => setIsDeleteWarningOpen(false)} style={styles.cancelDeleteButton}>
               <Text style={styles.cancelDeleteButtonText}>Cancel</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-      <Modal animationType="fade" onRequestClose={() => setIsDogProfileRequiredOpen(false)} transparent visible={isDogProfileRequiredOpen}>
-        <View style={styles.deleteWarningBackdrop}>
-          <View accessibilityRole="alert" style={styles.deleteWarningModal}>
-            <Text style={styles.dogProfileRequiredTitle}>Add your dog next</Text>
-            <Text style={styles.deleteWarningText}>First, we’ll save the Parent Profile details above as a draft. Then add at least one dog profile. Return here afterward to finish saving your Parent Profile.</Text>
-            <Pressable accessibilityRole="button" disabled={isSaving} onPress={() => void saveParentProfileDraftAndOpenDogs()} style={[styles.manageDogProfileButton, isSaving && styles.primaryButtonDisabled]}>
-              {isSaving ? <ActivityIndicator color={colors.warmWhite} /> : <Text style={styles.confirmDeleteButtonText}>Save Parent Draft & Add a Dog</Text>}
             </Pressable>
           </View>
         </View>
@@ -594,7 +505,8 @@ function ProfileSection({ title, children }: { title: string; children: React.Re
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.cream },
   keyboardView: { flex: 1 },
-  container: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 42 },
+  scrollView: { flex: 1 },
+  container: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 120 },
   centeredState: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 26 },
   loadingText: { color: colors.muted, fontSize: 15, marginTop: 14 },
   backButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginBottom: 12 },
@@ -630,20 +542,13 @@ const styles = StyleSheet.create({
   nameField: { flex: 1 },
   cityField: { flex: 1 },
   stateField: { width: 106 },
-  dogList: { gap: 9 },
-  dogRow: { alignItems: 'center', backgroundColor: colors.cream, borderColor: colors.border, borderRadius: 13, borderWidth: 1, flexDirection: 'row', minHeight: 48, paddingHorizontal: 12 },
-  dogNumber: { backgroundColor: colors.forest, borderRadius: 14, color: colors.warmWhite, fontSize: 13, fontWeight: '900', height: 28, lineHeight: 28, marginRight: 10, textAlign: 'center', width: 28 },
-  dogName: { color: colors.forest, fontSize: 16, fontWeight: '800' },
-  noDogsText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  manageDogsButton: { alignItems: 'center', borderColor: colors.brown, borderRadius: 13, borderWidth: 1, justifyContent: 'center', marginTop: 15, minHeight: 50 },
-  manageDogsButtonText: { color: colors.brown, fontSize: 15, fontWeight: '900' },
   messagingCard: { paddingVertical: 3, marginTop: 3, marginBottom: 18 },
   messagingTitle: { color: colors.forest, fontSize: 17, fontWeight: '900', marginBottom: 6 },
   messagingText: { color: colors.muted, fontSize: 14, lineHeight: 21 },
   statusBanner: { backgroundColor: '#FCEDEB', borderColor: '#E9B7B0', borderRadius: 13, borderWidth: 1, marginBottom: 14, padding: 13 },
   statusMessage: { color: colors.red, fontSize: 14, lineHeight: 20, fontWeight: '800' },
   primaryButton: { minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.brown, paddingHorizontal: 22 },
-  saveParentProfileButton: { minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.forest, paddingHorizontal: 22 },
+  saveParentProfileButton: { minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.forest, marginTop: 14, paddingHorizontal: 22 },
   primaryButtonDisabled: { opacity: 0.65 },
   primaryButtonText: { color: colors.warmWhite, fontSize: 16, fontWeight: '900' },
   deleteSection: { backgroundColor: '#FCEDEB', borderColor: '#E9B7B0', borderRadius: 18, borderWidth: 1, marginTop: 20, padding: 18 },
@@ -654,10 +559,8 @@ const styles = StyleSheet.create({
   deleteWarningBackdrop: { alignItems: 'center', backgroundColor: 'rgba(20, 38, 24, 0.58)', flex: 1, justifyContent: 'center', padding: 24 },
   deleteWarningModal: { backgroundColor: colors.warmWhite, borderRadius: 20, maxWidth: 430, padding: 24, width: '100%' },
   deleteWarningTitle: { color: colors.red, fontSize: 23, fontWeight: '900', textAlign: 'center' },
-  dogProfileRequiredTitle: { color: colors.forest, fontSize: 23, fontWeight: '900', textAlign: 'center' },
   deleteWarningText: { color: colors.muted, fontSize: 15, lineHeight: 22, marginTop: 12, textAlign: 'center' },
   confirmDeleteButton: { alignItems: 'center', backgroundColor: colors.red, borderRadius: 13, justifyContent: 'center', marginTop: 22, minHeight: 52 },
-  manageDogProfileButton: { alignItems: 'center', backgroundColor: colors.brown, borderRadius: 13, justifyContent: 'center', marginTop: 22, minHeight: 52 },
   confirmDeleteButtonText: { color: colors.warmWhite, fontSize: 15, fontWeight: '900' },
   cancelDeleteButton: { alignItems: 'center', justifyContent: 'center', marginTop: 8, minHeight: 48 },
   cancelDeleteButtonText: { color: colors.forest, fontSize: 15, fontWeight: '900' },

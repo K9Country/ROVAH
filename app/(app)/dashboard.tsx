@@ -44,7 +44,7 @@ type SubscriptionPass = { id: string; property_id: string; credit_hours_total: n
  
 const dashboardActions: DashboardAction[] = [
 {
-  title: 'Find Your Place to Unleash',
+  title: 'Choose Your Place to Unleash',
   description: 'Search private spaces near you.',
   icon: '🔍',
   route: '/search',
@@ -350,7 +350,7 @@ export default function DashboardScreen() {
           <Image
             accessibilityLabel="ROVAH private places, lasting memories, freedom for dogs"
             resizeMode="contain"
-            source={require('../../assets/images/rovah-member-dashboard-hero.jpg')}
+            source={require('../../assets/images/rovah-member-dashboard-unleash.png')}
             style={styles.k9HeaderImage}
           />
         </View>
@@ -358,7 +358,7 @@ export default function DashboardScreen() {
         <View style={styles.dashboardContent}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Find Your Place to Unleash"
+          accessibilityLabel="Choose Your Place to Unleash"
           onPress={() => handleNavigation('/search')}
           style={({ pressed }) => [
             styles.featureCard,
@@ -366,7 +366,7 @@ export default function DashboardScreen() {
           ]}
         >
           <View style={styles.featureContent}>
-            <Text style={styles.featureTitle}>Find Your Place to Unleash</Text>
+            <Text style={styles.featureTitle}>Choose Your Place to Unleash</Text>
             <Text style={styles.featureDescription}>
               Discover secure outdoor properties where your family and dog can relax without crowds or unfamiliar dogs.
             </Text>
@@ -570,7 +570,7 @@ export default function DashboardScreen() {
           tone="forest"
           steps={[
             { title: 'Keep profiles ready', text: 'Complete Parent Profile and add every dog that may attend a visit before you reserve.' },
-            { title: 'Find your place to Unleash', text: 'Open Find Your Place to Unleash to browse available private spaces. Review the site details, rules, amenities, arrival information, and rate before choosing a visit.' },
+            { title: 'Choose your place to Unleash', text: 'Open Choose Your Place to Unleash to browse available private spaces. Review the site details, rules, amenities, arrival information, and rate before choosing a visit.' },
             { title: 'Choose a visit time', text: 'Select an available date, start time, end time, and every dog attending. A courtesy waiver, when available, can only be used at the host site that issued it.' },
             { title: 'Choose regular or subscription use', text: 'A regular visit is charged one hour before it starts. A subscription is paid when you purchase it, is not refundable, and provides visits only at the host site until it expires at 10:00 p.m. local site time on its final day.' },
             { title: 'Confirm and manage visits', text: 'Review the details, then confirm. Use My Unleashes to see upcoming plans, completed visits, your subscription balance, or cancellations. A regular-rate visit may be cancelled more than one hour before it starts; no charge has been collected, so no refund is needed.' },
@@ -642,8 +642,8 @@ const styles = StyleSheet.create({
     paddingBottom: 0,
   },
  
-  // Keep the guest-dashboard artwork at its original portrait ratio.
-  header: { aspectRatio: 1024 / 1536, backgroundColor: '#F2E8DC', marginTop: -38, width: '100%' },
+  // Match the square guest-dashboard artwork without leaving empty space below it.
+  header: { aspectRatio: 1, backgroundColor: '#F2E8DC', marginTop: -13, width: '100%' },
   dashboardContent: { marginTop: -25, paddingBottom: 96, paddingHorizontal: 20 },
 
   userIntro: { marginBottom: 16, paddingHorizontal: 2 },

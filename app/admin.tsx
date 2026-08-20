@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '../constants/theme';
@@ -66,6 +66,7 @@ type PropertyReviewDetails = {
   images: PropertyImage[];
 };
 type MemberAddressAudit = { member_id: string; member_name: string; address_line1: string | null; address_line2: string | null; city: string | null; state: string | null; postal_code: string | null; distance_miles: number | null; inside_50_miles: boolean | null; connected_to_site: boolean; local_promotions_enabled: boolean };
+type ProfileReminderPreview = { total: number; parentAndDogMissing: number; parentOnlyMissing: number; dogOnlyMissing: number; optionalTextsOnly: number };
 
 const amenityLabels: Record<string, string> = {
   water: 'Water bowl', shade: 'Shade', picnic_table: 'Picnic table', restroom: 'Restroom', parking: 'Parking', tennis_ball: 'Tennis ball', frisbee: 'Frisbee', agility_equipment: 'Agility equipment', swimming_pool: 'Swimming pool', agility_course: 'Agility course', hiking_trails: 'Hiking trails', lake_access: 'Lake access', poop_bags: '💩 Poop bags', trash_can: 'Trash can', wheelchair_accessible: 'Wheelchair accessible',
@@ -85,6 +86,8 @@ export default function AdministratorScreen() {
   const [addressAuditPropertyId, setAddressAuditPropertyId] = useState<string | null>(null);
   const [addressAuditRows, setAddressAuditRows] = useState<MemberAddressAudit[]>([]);
   const [isLoadingAddressAudit, setIsLoadingAddressAudit] = useState(false);
+  const [profileReminderPreview, setProfileReminderPreview] = useState<ProfileReminderPreview | null>(null);
+  const [isRunningProfileReminders, setIsRunningProfileReminders] = useState(false);
 
   const loadReviewQueue = useCallback(async () => {
     if (!session?.user.id) {
@@ -213,6 +216,38 @@ export default function AdministratorScreen() {
     router.replace('/admin-sign-in' as never);
   };
 
+  const runProfileReminderCampaign = async (mode: 'preview' | 'send') => {
+    try {
+      setIsRunningProfileReminders(true);
+      const { data, error } = await supabase.functions.invoke('send-profile-completion-reminders', { body: { mode } });
+      if (error) throw error;
+      if (mode === 'preview') {
+        setProfileReminderPreview(data?.preview as ProfileReminderPreview);
+        return;
+      }
+      Alert.alert('Profile reminders sent', `${data?.sent ?? 0} individual emails were sent. ${data?.skipped ?? 0} were already sent and skipped. ${data?.failed ?? 0} failed.`);
+    } catch (error) {
+      Alert.alert('Unable to run profile reminders', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setIsRunningProfileReminders(false);
+    }
+  };
+
+  const confirmProfileReminderCampaign = () => {
+    const count = profileReminderPreview?.total ?? 0;
+    // React Native's multi-action Alert is not supported in the web build, so
+    // its "Send emails" callback never runs there. The administrator has
+    // already explicitly confirmed this action before reaching this control.
+    if (Platform.OS === 'web') {
+      void runProfileReminderCampaign('send');
+      return;
+    }
+    Alert.alert('Send profile reminders?', `This will send ${count} separate, personalized emails from support@rovah.dog. Guests with complete Parent Profile, Dog Profile, and text consent are excluded.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Send emails', style: 'destructive', onPress: () => void runProfileReminderCampaign('send') },
+    ]);
+  };
+
   if (isLoading) {
     return <SafeAreaView style={styles.safeArea}><View style={styles.centered}><ActivityIndicator color={colors.forest} size="large" /><Text style={styles.loadingText}>Opening administrator area…</Text></View></SafeAreaView>;
   }
@@ -251,6 +286,15 @@ export default function AdministratorScreen() {
           <Text style={styles.addressAuditText}>Administrator-only. Use this to correct saved test addresses affecting the 50-mile promotion count.</Text>
           <View style={styles.filterRow}>{properties.filter((property) => property.is_published).map((property) => <Pressable key={property.id} onPress={() => setAddressAuditPropertyId(property.id)} style={[styles.filterButton, addressAuditPropertyId === property.id && styles.filterButtonSelected]}><Text style={[styles.filterText, addressAuditPropertyId === property.id && styles.filterTextSelected]}>{property.name}</Text></Pressable>)}</View>
           {isLoadingAddressAudit ? <ActivityIndicator color={colors.forest} style={{ marginTop: 14 }} /> : addressAuditRows.map((member) => <View key={member.member_id} style={styles.auditRow}><Text style={styles.auditName}>{member.member_name || 'Unnamed member'}</Text><Text style={styles.auditAddress}>{formatAddress(member.address_line1, member.city, member.state, member.postal_code)}</Text><Text style={styles.auditStatus}>{member.distance_miles === null ? 'Address needs geocoding' : `${member.distance_miles} mi · ${member.inside_50_miles ? 'Within 50 miles' : 'Outside 50 miles'}${member.connected_to_site ? ' · Connected' : ''}`}</Text></View>)}
+        </View>
+        <View style={styles.profileReminderCard}>
+          <Text style={styles.profileReminderTitle}>Guest profile reminders</Text>
+          <Text style={styles.profileReminderText}>Review and send one personalized email per guest who still needs a Parent Profile, Dog Profile, or optional text-message choice. Fully complete guests are excluded automatically.</Text>
+          {profileReminderPreview ? <Text style={styles.profileReminderSummary}>{profileReminderPreview.total} guests: {profileReminderPreview.parentAndDogMissing} need both profiles, {profileReminderPreview.parentOnlyMissing} need Parent Profile, {profileReminderPreview.dogOnlyMissing} need Dog Profile, and {profileReminderPreview.optionalTextsOnly} have profiles complete with optional texts still available.</Text> : null}
+          <View style={styles.actionRow}>
+            <Pressable disabled={isRunningProfileReminders} onPress={() => void runProfileReminderCampaign('preview')} style={[styles.declineButton, isRunningProfileReminders && styles.disabled]}><Text style={styles.declineText}>Preview list</Text></Pressable>
+            <Pressable disabled={isRunningProfileReminders || !profileReminderPreview?.total} onPress={confirmProfileReminderCampaign} style={[styles.approveButton, (isRunningProfileReminders || !profileReminderPreview?.total) && styles.disabled]}>{isRunningProfileReminders ? <ActivityIndicator color={colors.warmWhite} /> : <Text style={styles.approveText}>Send reminders</Text>}</Pressable>
+          </View>
         </View>
         <View style={styles.filterRow}>
           {(['pending', 'approved', 'declined', 'all'] as const).map((value) => (
@@ -365,6 +409,10 @@ const styles = StyleSheet.create({
   addressAuditCard: { backgroundColor: '#FFF9EF', borderColor: '#D9C49D', borderRadius: 16, borderWidth: 1, marginTop: 18, padding: 15 },
   addressAuditTitle: { color: colors.forest, fontSize: 17, fontWeight: '900' },
   addressAuditText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 4 },
+  profileReminderCard: { backgroundColor: '#EEF5E9', borderColor: '#A6C79D', borderRadius: 16, borderWidth: 1, marginTop: 18, padding: 15 },
+  profileReminderTitle: { color: colors.forest, fontSize: 17, fontWeight: '900' },
+  profileReminderText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 4 },
+  profileReminderSummary: { color: colors.forest, fontSize: 13, fontWeight: '800', lineHeight: 19, marginTop: 12 },
   auditRow: { borderTopColor: colors.border, borderTopWidth: 1, marginTop: 12, paddingTop: 12 },
   auditName: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   auditAddress: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 3 },
