@@ -10,6 +10,7 @@ import {
     StyleSheet,
     Text,
     View,
+    useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, {
@@ -29,6 +30,7 @@ import { SmsOptInPrompt } from '../../components/sms-opt-in-prompt';
 import { colors, shadows } from '../../constants/theme';
 import { getUnreadConversationIds } from '../../lib/messaging';
 import { prepareImageUpload } from '../../lib/image-upload';
+import { isIdentityVerificationEnabled } from '../../lib/identity-verification';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../services/auth-context';
 import type { HostProfile } from '../../types/host-profile';
@@ -60,7 +62,8 @@ export default function HostDashboardScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isUploadingProfilePhoto, setIsUploadingProfilePhoto] = useState(false);
-  const [hasUnreadGuestMessages, setHasUnreadGuestMessages] = useState(false);
+  const [isIdentityVerified, setIsIdentityVerified] = useState(false);
+  const [unreadGuestMessagePropertyIds, setUnreadGuestMessagePropertyIds] = useState<string[]>([]);
   const [unreadReservationPropertyIds, setUnreadReservationPropertyIds] = useState<string[]>([]);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
@@ -68,6 +71,8 @@ export default function HostDashboardScreen() {
   const loadDashboard = useCallback(async (showLoading = true) => {
     if (!session?.user.id) {
       setDashboardData({ profile: null, properties: [], total_host_earnings: 0 });
+      setIsIdentityVerified(false);
+      setUnreadGuestMessagePropertyIds([]);
       setUnreadReservationPropertyIds([]);
       setIsLoading(false);
       return;
@@ -169,7 +174,7 @@ export default function HostDashboardScreen() {
       properties: propertiesWithBookingCounts,
       total_host_earnings: propertiesWithBookingCounts.reduce((total, property) => total + property.settled_host_earnings, 0),
     });
-    const [conversationResult, reservationAlertResult] = await Promise.all([
+    const [conversationResult, reservationAlertResult, identityVerificationResult] = await Promise.all([
       supabase
         .from('property_conversations')
         .select('*')
@@ -179,14 +184,27 @@ export default function HostDashboardScreen() {
         .select('property_id')
         .eq('host_id', session.user.id)
         .is('read_at', null),
+      supabase
+        .from('identity_verifications')
+        .select('status')
+        .eq('user_id', session.user.id)
+        .maybeSingle(),
     ]);
+    setIsIdentityVerified(identityVerificationResult.data?.status === 'verified');
     const conversationData = conversationResult.data;
     const conversations = (conversationData ?? []) as PropertyConversation[];
     const unreadIds = await getUnreadConversationIds(
       conversations,
       session.user.id
     );
-    setHasUnreadGuestMessages(unreadIds.size > 0);
+    setUnreadGuestMessagePropertyIds([
+      ...new Set(
+        conversations
+          .filter((conversation) => unreadIds.has(conversation.id))
+          .map((conversation) => conversation.property_id)
+          .filter((propertyId): propertyId is string => Boolean(propertyId)),
+      ),
+    ]);
     setUnreadReservationPropertyIds([
       ...new Set((reservationAlertResult.data ?? []).map((notification) => notification.property_id)),
     ]);
@@ -430,8 +448,25 @@ export default function HostDashboardScreen() {
                 style={styles.profilePhoto}
               />
             </Pressable>
+            {isIdentityVerified ? <View accessibilityLabel="Identity verified" style={styles.hostIdentityBadge}><Text style={styles.hostIdentityBadgeCheck}>✓</Text><Text style={styles.hostIdentityBadgeText}>Identity verified</Text></View> : null}
           </View>
         </View>
+
+        {isIdentityVerificationEnabled && !isIdentityVerified ? (
+          <Pressable
+            accessibilityLabel="Optional ID verification"
+            accessibilityRole="button"
+            onPress={() => router.push('/identity-verification' as never)}
+            style={({ pressed }) => [styles.identityVerificationCard, pressed && styles.buttonPressed]}
+          >
+            <View style={styles.identityVerificationCopy}>
+              <Text style={styles.identityVerificationEyebrow}>OPTIONAL TRUST & SAFETY</Text>
+              <Text style={styles.identityVerificationTitle}>Verify your identity</Text>
+              <Text style={styles.identityVerificationText}>Add a private status to your account. It is never required to host.</Text>
+            </View>
+            <Text style={styles.identityVerificationArrow}>›</Text>
+          </Pressable>
+        ) : null}
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitleNoMargin}>Your sites</Text>
@@ -447,20 +482,14 @@ export default function HostDashboardScreen() {
         ) : (
           <>
             {dashboardData.properties.length > 1 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.siteSwitcher}>
-                {dashboardData.properties.map((property, index) => (
-                  <Pressable
-                    accessibilityLabel={`Select Site ${index + 1}`}
-                    accessibilityRole="button"
-                    key={`site-${property.id}`}
-                    onPress={() => void selectActiveProperty(property.id)}
-                    style={[styles.siteSwitchButton, selectedProperty?.id === property.id && styles.siteSwitchButtonSelected]}
-                  >
-                    <Text numberOfLines={1} style={[styles.siteSwitchText, selectedProperty?.id === property.id && styles.siteSwitchTextSelected]}>Site {index + 1}</Text>
-                    <SiteStatusBadge compact property={property} payoutReady={payoutReady} />
-                  </Pressable>
-                ))}
-              </ScrollView>
+              <SiteSwitcher
+                onSelect={(propertyId) => void selectActiveProperty(propertyId)}
+                payoutReady={payoutReady}
+                properties={dashboardData.properties}
+                selectedPropertyId={selectedProperty?.id ?? null}
+                unreadGuestMessagePropertyIds={unreadGuestMessagePropertyIds}
+                unreadReservationPropertyIds={unreadReservationPropertyIds}
+              />
             ) : null}
           {dashboardData.properties.map((property) => property.id !== selectedProperty?.id ? null : (
             <View key={property.id} style={styles.propertyCard}>
@@ -483,22 +512,34 @@ export default function HostDashboardScreen() {
               </Pressable>
 
               <View style={styles.dashboardSection}>
-                <Text style={styles.dashboardSectionEyebrow}>GROW YOUR SITE</Text>
-                <Text style={styles.dashboardSectionTitle}>Build a Stronger Listing</Text>
-                <DashboardAction label="Get Discovered" detail="Share a $2.00 site message with eligible new local members." onPress={() => router.push(`/local-promotions?propertyId=${property.id}` as never)} />
-                <DashboardAction label="Subscriptions" detail="Create, modify, or end repeat-visit packages for this site." onPress={() => router.push(`/subscriptions/${property.id}` as never)} />
-                <DashboardAction label="Property Management" detail="Manage the listing, photos, hours, rules, and guest details." showStar onPress={() => router.push(`/property-draft/${property.id}` as never)} />
+                <Text style={styles.dashboardSectionEyebrow}>MANAGE YOUR PROPERTY</Text>
+                <Text style={styles.dashboardSectionTitle}>Keep your listing accurate and send site-wide updates when guests need them.</Text>
+                <DashboardAction label="Property Details" detail="Manage the listing, photos, hours, rules, and guest details." onPress={() => router.push(`/property-draft/${property.id}` as never)} />
                 <DashboardAction label="Communicate With Your Guest" detail="Send a site-only broadcast to guests connected to this private space." onPress={() => router.push(`/host-guest-message?propertyId=${property.id}&propertyName=${encodeURIComponent(property.name)}` as never)} />
               </View>
 
               <HostPageGuide
+                title="How to manage this property"
+                intro="Use these tools whenever the site changes or a site-wide update will help guests plan their visit."
+                steps={[
+                  { title: 'Manage your property', text: 'Tap Property Management whenever a photo, rule, price, gate instruction, amenity, or available time changes. Guests should always see the same information they will find when they arrive.' },
+                  { title: 'Send a site message', text: 'Tap Communicate With Your Guest when you need to send one update about this site, such as a gate reminder or a weather change. Read the message before you send it.' },
+                ]}
+              />
+
+              <View style={styles.dashboardSection}>
+                <Text style={styles.dashboardSectionEyebrow}>GROW YOUR SITE</Text>
+                <Text style={styles.dashboardSectionTitle}>Help new guests find your private space and make repeat visits easy.</Text>
+                <DashboardAction label="Get Discovered" detail="Share a $2.00 site message with eligible new local members." onPress={() => router.push(`/local-promotions?propertyId=${property.id}` as never)} />
+                <DashboardAction label="Subscriptions" detail="Create, modify, or end repeat-visit packages for this site." onPress={() => router.push(`/subscriptions/${property.id}` as never)} />
+              </View>
+
+              <HostPageGuide
                 title="How to grow this site"
-                intro="Use these four tools to help new guests find your private space and to keep your listing easy to trust."
+                intro="Use these tools to introduce your private space to new guests and encourage the right guests to return."
                 steps={[
                   { title: 'Get discovered', text: 'Tap Get Discovered to see how many new guests live within 50 miles of this site. Write one short message, preview it, and pay $2 only when guests are available. ROVAH sends the promotion after Stripe confirms the payment.' },
                   { title: 'Set up subscriptions', text: 'Tap Subscriptions to make a repeat-visit package. Choose the number of visits, the price, and whether new guests can still buy it. Ending an offer stops new purchases; it does not take away visits that guests already paid for.' },
-                  { title: 'Manage your property', text: 'Tap Property Management whenever a photo, rule, price, gate instruction, amenity, or available time changes. Guests should always see the same information they will find when they arrive.' },
-                  { title: 'Send a site message', text: 'Tap Communicate With Your Guest when you need to send one update about this site, such as a gate reminder or a weather change. Read the message before you send it.' },
                 ]}
               />
 
@@ -520,7 +561,7 @@ export default function HostDashboardScreen() {
                   label="Messages"
                   detail="Communicate with guests"
                   imageSource={require('../../assets/images/host-messages-icon.png')}
-                  hasUnread={hasUnreadGuestMessages}
+                  hasUnread={unreadGuestMessagePropertyIds.includes(property.id)}
                   onPress={() => router.push(`/host-messages?propertyId=${property.id}` as never)}
                 />
                 <PropertyTool
@@ -827,6 +868,97 @@ function SiteStatusBadge({ property, compact = false, payoutReady }: { property:
   );
 }
 
+function SiteSwitcher({
+  onSelect,
+  payoutReady,
+  properties,
+  selectedPropertyId,
+  unreadGuestMessagePropertyIds,
+  unreadReservationPropertyIds,
+}: {
+  onSelect: (propertyId: string) => void;
+  payoutReady: boolean;
+  properties: Property[];
+  selectedPropertyId: string | null;
+  unreadGuestMessagePropertyIds: string[];
+  unreadReservationPropertyIds: string[];
+}) {
+  const { width } = useWindowDimensions();
+  const stackOnPhone = width < 600;
+  const buttons = properties.map((property) => (
+    <SiteSwitcherButton
+      fullWidth={stackOnPhone}
+      hasGuestNotification={unreadGuestMessagePropertyIds.includes(property.id) || unreadReservationPropertyIds.includes(property.id)}
+      key={`site-${property.id}`}
+      onPress={() => onSelect(property.id)}
+      payoutReady={payoutReady}
+      property={property}
+      selected={selectedPropertyId === property.id}
+    />
+  ));
+
+  return stackOnPhone
+    ? <View style={[styles.siteSwitcher, styles.siteSwitcherStacked]}>{buttons}</View>
+    : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.siteSwitcher}>{buttons}</ScrollView>;
+}
+
+function SiteSwitcherButton({
+  fullWidth = false,
+  hasGuestNotification,
+  onPress,
+  payoutReady,
+  property,
+  selected,
+}: {
+  fullWidth?: boolean;
+  hasGuestNotification: boolean;
+  onPress: () => void;
+  payoutReady: boolean;
+  property: Property;
+  selected: boolean;
+}) {
+  const pulse = useSharedValue(0);
+
+  useEffect(() => {
+    cancelAnimation(pulse);
+    pulse.value = hasGuestNotification
+      ? withRepeat(
+          withSequence(
+            withTiming(1, { duration: 700 }),
+            withTiming(0, { duration: 700 }),
+          ),
+          -1,
+          false,
+        )
+      : withTiming(0, { duration: 160 });
+
+    return () => cancelAnimation(pulse);
+  }, [hasGuestNotification, pulse]);
+
+  const notificationStyle = useAnimatedStyle(() => ({
+    backgroundColor: hasGuestNotification
+      ? interpolateColor(pulse.value, [0, 1], ['#FCEDEB', '#E69A91'])
+      : selected ? colors.forest : colors.warmWhite,
+    borderColor: hasGuestNotification
+      ? interpolateColor(pulse.value, [0, 1], ['#C45C53', '#8F2821'])
+      : selected ? colors.forest : colors.border,
+  }));
+
+  return (
+    <Animated.View style={[styles.siteSwitchButton, fullWidth && styles.siteSwitchButtonFullWidth, notificationStyle]}>
+      <Pressable
+        accessibilityLabel={hasGuestNotification ? `New guest update for ${property.name}. Select site.` : `Select ${property.name}`}
+        accessibilityRole="button"
+        onPress={onPress}
+        style={({ pressed }) => [styles.siteSwitchButtonPressable, pressed && styles.buttonPressed]}
+      >
+        <Text numberOfLines={2} style={[styles.siteSwitchText, selected && !hasGuestNotification && styles.siteSwitchTextSelected, hasGuestNotification && styles.siteSwitchTextNotification]}>{property.name}</Text>
+        <SiteStatusBadge compact property={property} payoutReady={payoutReady} />
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 function PropertyTool({
   icon,
   imageSource,
@@ -902,17 +1034,14 @@ function PropertyTool({
 function DashboardAction({
   label,
   detail,
-  showStar = false,
   onPress,
 }: {
   label: string;
   detail: string;
-  showStar?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.growthAction, pressed && styles.buttonPressed]}>
-      {showStar ? <Text accessibilityLabel="Important property management" style={styles.growthActionStar}>★</Text> : null}
       <View style={styles.growthActionCopy}>
         <Text style={styles.growthActionLabel}>{label}</Text>
         <Text style={styles.growthActionDetail}>{detail}</Text>
@@ -934,6 +1063,9 @@ const styles = StyleSheet.create({
   photoColumn: { alignItems: 'center', width: 118 },
   profilePhotoFrame: { alignItems: 'center', backgroundColor: colors.lightGreen, borderColor: colors.brown, borderRadius: 48, borderWidth: 2, height: 96, justifyContent: 'center', overflow: 'hidden', width: 96 },
   profilePhoto: { height: '100%', width: '100%' },
+  hostIdentityBadge: { alignItems: 'center', backgroundColor: '#3169A8', borderColor: '#27568A', borderRadius: 11, borderWidth: 1, flexDirection: 'row', gap: 5, justifyContent: 'center', marginTop: 7, maxWidth: 112, paddingHorizontal: 7, paddingVertical: 6 },
+  hostIdentityBadgeCheck: { color: '#E04444', fontSize: 13, fontWeight: '900' },
+  hostIdentityBadgeText: { color: '#FFFFFF', flexShrink: 1, fontSize: 11, fontWeight: '900', lineHeight: 14, textAlign: 'center' },
   stateTitle: { color: colors.forest, fontSize: 25, fontWeight: '900', textAlign: 'center' },
   stateText: { color: colors.muted, fontSize: 15, lineHeight: 22, marginTop: 12, textAlign: 'center' },
   primaryButton: { alignItems: 'center', backgroundColor: colors.brown, borderRadius: 14, justifyContent: 'center', marginTop: 4, minHeight: 56, paddingHorizontal: 20 },
@@ -951,6 +1083,12 @@ const styles = StyleSheet.create({
   payoutSetupTitle: { color: colors.warmWhite, fontSize: 18, fontWeight: '900', marginTop: 5 },
   payoutSetupText: { color: '#EEF5E9', fontSize: 13, lineHeight: 19, marginTop: 5 },
   payoutSetupArrow: { color: colors.warmWhite, fontSize: 30, fontWeight: '600' },
+  identityVerificationCard: { alignItems: 'center', backgroundColor: colors.lightGreen, borderColor: '#CBD1BD', borderRadius: 18, borderWidth: 1, flexDirection: 'row', marginBottom: 16, padding: 17 },
+  identityVerificationCopy: { flex: 1, paddingRight: 12 },
+  identityVerificationEyebrow: { color: colors.brown, fontSize: 10, fontWeight: '900', letterSpacing: 1.05 },
+  identityVerificationTitle: { color: colors.forest, fontSize: 18, fontWeight: '900', marginTop: 5 },
+  identityVerificationText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 5 },
+  identityVerificationArrow: { color: colors.brown, fontSize: 30, fontWeight: '600' },
   reviewNotice: { backgroundColor: colors.lightGreen, borderColor: '#CBD1BD', borderRadius: 14, borderWidth: 1, marginTop: 8, padding: 14 },
   reviewNoticeTitle: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   reviewNoticeText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 4 },
@@ -959,10 +1097,13 @@ const styles = StyleSheet.create({
   sectionTitleAfterGuide: { marginTop: 16 },
   sectionTitleNoMargin: { color: colors.forest, fontSize: 21, fontWeight: '900' },
   siteSwitcher: { gap: 8, paddingBottom: 12 },
-  siteSwitchButton: { backgroundColor: colors.cream, borderColor: colors.border, borderRadius: 999, borderWidth: 1, maxWidth: 180, minHeight: 40, justifyContent: 'center', paddingHorizontal: 14 },
-  siteSwitchButtonSelected: { backgroundColor: colors.forest, borderColor: colors.forest },
-  siteSwitchText: { color: colors.forest, fontSize: 13, fontWeight: '800' },
+  siteSwitcherStacked: { backgroundColor: colors.lightGreen, borderColor: '#C4D2B6', borderRadius: 18, borderWidth: 1, padding: 10, width: '100%' },
+  siteSwitchButton: { borderRadius: 999, borderWidth: 1, maxWidth: 300, minHeight: 46, overflow: 'hidden' },
+  siteSwitchButtonFullWidth: { alignSelf: 'stretch', maxWidth: undefined },
+  siteSwitchButtonPressable: { alignItems: 'center', flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 46, paddingHorizontal: 15, paddingVertical: 5 },
+  siteSwitchText: { color: colors.forest, flexShrink: 1, fontSize: 14, fontWeight: '800', lineHeight: 17, textAlign: 'center' },
   siteSwitchTextSelected: { color: colors.warmWhite },
+  siteSwitchTextNotification: { color: '#7A201B' },
   emptyCard: { backgroundColor: colors.lightGreen, borderColor: '#CBD1BD', borderRadius: 18, borderWidth: 1, padding: 18 },
   emptyCardTitle: { color: colors.forest, fontSize: 17, fontWeight: '900', marginBottom: 6 },
   emptyCardText: { color: colors.muted, fontSize: 14, lineHeight: 21 },
@@ -974,10 +1115,9 @@ const styles = StyleSheet.create({
   propertyMeta: { color: colors.olive, fontSize: 13, fontWeight: '700', marginTop: 9 },
   propertyAction: { color: colors.brown, fontSize: 13, fontWeight: '900', marginTop: 12 },
   dashboardSection: { borderTopColor: colors.border, borderTopWidth: 1, marginTop: 16, paddingTop: 16 },
-  dashboardSectionEyebrow: { color: colors.brown, fontSize: 11, fontWeight: '900', letterSpacing: 1.1, marginHorizontal: 16 },
+  dashboardSectionEyebrow: { color: colors.brown, fontSize: 22, fontWeight: '900', letterSpacing: 1.1, lineHeight: 27, marginHorizontal: 16 },
   dashboardSectionTitle: { color: colors.muted, fontSize: 13, lineHeight: 19, marginHorizontal: 16, marginTop: 5, marginBottom: 10 },
   growthAction: { alignItems: 'center', borderTopColor: colors.border, borderTopWidth: 1, flexDirection: 'row', minHeight: 62, paddingHorizontal: 16 },
-  growthActionStar: { color: '#C93B35', fontSize: 20, marginRight: 10 },
   growthActionCopy: { flex: 1 },
   growthActionLabel: { color: colors.forest, fontSize: 15, fontWeight: '900' },
   growthActionDetail: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 2 },

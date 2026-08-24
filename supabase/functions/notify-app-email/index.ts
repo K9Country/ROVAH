@@ -1,7 +1,11 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-type NotificationType = 'reservation_created' | 'message_created' | 'host_profile_created';
+type NotificationType =
+  | 'reservation_created'
+  | 'message_created'
+  | 'host_profile_created'
+  | 'member_report_created';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -266,6 +270,72 @@ Deno.serve(async (req) => {
         email: administratorEmail,
         subject: 'New ROVAH host profile created',
         html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5"><h1>A new host profile was created</h1><p><strong>${hostName}</strong> created a host profile (${hostEmail}).</p><p><a href="${appUrl}/admin">Open administrator review</a></p></div>`,
+      });
+    }
+
+    if (type === 'member_report_created') {
+      const { data: report, error } = await service
+        .from('member_reports')
+        .select('id, reporter_id, category, details, created_at')
+        .eq('id', resourceId)
+        .maybeSingle();
+      if (error || !report) return json({ error: 'Report not found' }, 404);
+      if (!isTrustedServiceCall && report.reporter_id !== user?.id) {
+        return json({ error: 'Unauthorized' }, 403);
+      }
+
+      const { data: reporterResult } = await service.auth.admin.getUserById(
+        report.reporter_id
+      );
+      const reporterEmail = escapeHtml(
+        reporterResult.user?.email?.trim() || 'No email available'
+      );
+      const category = escapeHtml(report.category);
+      const reportDetails = escapeHtml(report.details).replace(/\n/g, '<br />');
+      const reportTime = escapeHtml(
+        new Intl.DateTimeFormat('en-US', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }).format(new Date(report.created_at))
+      );
+      const supportReportsEmail =
+        Deno.env.get('SUPPORT_REPORTS_TO_EMAIL') ?? 'support@rovah.dog';
+      const { data: attachments, error: attachmentsError } = await service
+        .from('member_report_attachments')
+        .select('storage_path, sort_order')
+        .eq('report_id', report.id)
+        .order('sort_order')
+        .limit(5);
+      if (attachmentsError) {
+        return json({ error: 'Unable to load report attachments' }, 500);
+      }
+      const attachmentPaths = (attachments ?? []).map(
+        (attachment) => attachment.storage_path
+      );
+      const { data: signedAttachments, error: signedAttachmentsError } =
+        attachmentPaths.length > 0
+          ? await service.storage
+              .from('member-report-attachments')
+              .createSignedUrls(attachmentPaths, 7 * 24 * 60 * 60)
+          : { data: [], error: null };
+      if (signedAttachmentsError) {
+        return json({ error: 'Unable to prepare report attachments' }, 500);
+      }
+      const attachmentLinks = (signedAttachments ?? [])
+        .filter((attachment) => attachment.signedUrl)
+        .map(
+          (attachment, index) =>
+            `<li><a href="${escapeHtml(attachment.signedUrl)}">View attachment ${index + 1}</a></li>`
+        )
+        .join('');
+      const attachmentSection = attachmentLinks
+        ? `<p><strong>Attachments:</strong></p><ol>${attachmentLinks}</ol><p style="font-size:12px;color:#666">Attachment links expire in seven days.</p>`
+        : '';
+
+      recipients.push({
+        email: supportReportsEmail,
+        subject: `New ROVAH ${report.category} report`,
+        html: `<div style="font-family:Arial,sans-serif;color:#233d28;line-height:1.5;max-width:620px"><h1 style="font-size:22px">New private report</h1><p><strong>Category:</strong> ${category}<br /><strong>Submitted:</strong> ${reportTime}<br /><strong>Reporter:</strong> ${reporterEmail}</p><p><strong>Report details:</strong></p><div style="background:#f3f0e7;border-radius:8px;padding:14px">${reportDetails}</div>${attachmentSection}<p style="font-size:12px;color:#666">This private report is visible only to authorized ROVAH staff. Do not forward it outside the support process.</p></div>`,
       });
     }
 

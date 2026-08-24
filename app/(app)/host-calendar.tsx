@@ -94,7 +94,7 @@ export default function HostCalendarScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.cream },
-  container: { padding: 20, paddingBottom: 40 },
+  container: { flexGrow: 1, padding: 20, paddingBottom: 112 },
   backButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   backButtonText: { color: colors.forest, fontSize: 16, fontWeight: '800' },
   eyebrow: { color: colors.brown, fontSize: 12, fontWeight: '900', letterSpacing: 1.3, marginTop: 10 },

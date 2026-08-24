@@ -80,6 +80,9 @@ export default function SearchScreen() {
   const [promotionsByProperty, setPromotionsByProperty] = useState<
     Record<string, GuestPromotion>
   >({});
+  const [completedReservationCounts, setCompletedReservationCounts] = useState<
+    Record<string, number>
+  >({});
   const [favoritePropertyIds, setFavoritePropertyIds] = useState<string[]>([]);
   const [favoriteSavingId, setFavoriteSavingId] = useState<string | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -257,10 +260,17 @@ export default function SearchScreen() {
       setProperties([]);
       setFavoritePropertyIds([]);
       setPromotionsByProperty({});
+      setCompletedReservationCounts({});
       return;
     }
 
-    const [imageResult, amenityResult, favoriteResult, promotionResult] = await Promise.all([
+    const [
+      imageResult,
+      amenityResult,
+      favoriteResult,
+      promotionResult,
+      completedReservationCountResults,
+    ] = await Promise.all([
       supabase
         .from('property_images')
         .select('id, property_id, storage_path, display_order, is_cover')
@@ -282,6 +292,19 @@ export default function SearchScreen() {
         .select('id, property_id, message, image_path')
         .eq('status', 'active')
         .in('property_id', propertyIds),
+      Promise.all(
+        propertyIds.map(async (propertyId) => {
+          const { data, error: countError } = await supabase.rpc(
+            'get_completed_reservation_count',
+            { p_property_id: propertyId }
+          );
+
+          return {
+            propertyId,
+            count: countError || typeof data !== 'number' ? null : data,
+          };
+        })
+      ),
     ]);
 
     setFavoritePropertyIds(
@@ -369,6 +392,15 @@ export default function SearchScreen() {
       }))
     );
     setPromotionsByProperty(nextPromotionsByProperty);
+    setCompletedReservationCounts(
+      completedReservationCountResults.reduce<Record<string, number>>(
+        (counts, result) => {
+          if (result.count !== null) counts[result.propertyId] = result.count;
+          return counts;
+        },
+        {}
+      )
+    );
   }, [memberId]);
 
   useEffect(() => {
@@ -630,6 +662,7 @@ export default function SearchScreen() {
     const hasShortDescription = shortDescription.length > 0 && !/^(?:\.{3}|…)$/.test(shortDescription);
     const isFavorite = favoritePropertyIds.includes(item.id);
     const promotion = promotionsByProperty[item.id];
+    const completedReservationCount = completedReservationCounts[item.id];
 
     return (
       <View style={styles.propertyCard}>
@@ -769,6 +802,12 @@ export default function SearchScreen() {
           <View style={{ alignItems: 'flex-start', marginTop: 8 }}>
             <Text style={{ color: colors.brown, fontSize: 14, fontWeight: '900' }}>★ {Number(item.average_rating).toFixed(1)} guest rating</Text>
           </View>
+
+          {completedReservationCount !== undefined ? (
+            <Text style={styles.completedVisitsText}>
+              {completedReservationCount} completed {completedReservationCount === 1 ? 'visit' : 'visits'}
+            </Text>
+          ) : null}
 
           {hasShortDescription ? (
             <Text numberOfLines={2} style={styles.propertyDescription}>
@@ -1767,6 +1806,13 @@ const styles = StyleSheet.create({
     color: colors.brown,
     fontSize: 14,
     fontWeight: '800',
+  },
+
+  completedVisitsText: {
+    color: colors.olive,
+    fontSize: 14,
+    fontWeight: '800',
+    marginTop: 5,
   },
 
   priceText: {

@@ -39,8 +39,17 @@ Deno.serve(async (request) => {
     .maybeSingle();
   if (hostError) return json({ error: 'Unable to load the host photo.' }, 500);
 
+  // Stripe Identity records remain private. This endpoint exposes only the
+  // single public-safe fact a guest needs for a published site.
+  const { data: identity, error: identityError } = await service
+    .from('identity_verifications')
+    .select('status')
+    .eq('user_id', property.host_id)
+    .maybeSingle();
+  if (identityError) return json({ error: 'Unable to load the host verification status.' }, 500);
+
   const photoUrl = host?.profile_image_path
     ? service.storage.from('host-profile-images').getPublicUrl(host.profile_image_path).data.publicUrl
     : null;
-  return json({ photoUrl });
+  return json({ photoUrl, identityVerified: identity?.status === 'verified' });
 });

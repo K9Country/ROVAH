@@ -26,6 +26,7 @@ import { clearExplicitMemberSignOut, markExplicitMemberSignOut } from '../../lib
 import { prepareImageUpload } from '../../lib/image-upload';
 import { supabase } from '../../lib/supabase';
 import { getPendingSiteReviews } from '../../lib/site-reviews';
+import { isIdentityVerificationEnabled } from '../../lib/identity-verification';
 import { useAuth } from '../../services/auth-context';
 import type { PropertyConversation } from '../../types/messaging';
  
@@ -41,6 +42,12 @@ type MemoryPhoto = {
   url: string;
 };
 type SubscriptionPass = { id: string; property_id: string; credit_hours_total: number; credit_hours_remaining: number; expires_at: string; properties: { name: string } | null };
+type GuestPromotionNotification = {
+  id: string;
+  property_id: string;
+  message: string;
+  properties: { name: string } | { name: string }[] | null;
+};
  
 const dashboardActions: DashboardAction[] = [
 {
@@ -94,6 +101,7 @@ export default function DashboardScreen() {
   const [hasUnreadMessages, setHasUnreadMessages] = useState(false);
   const [hasUnreadHostFeedback, setHasUnreadHostFeedback] = useState(false);
   const [hasPendingSiteReviews, setHasPendingSiteReviews] = useState(false);
+  const [isIdentityVerified, setIsIdentityVerified] = useState(false);
   const [memories, setMemories] = useState<MemoryPhoto[]>([]);
   const [activeMemoryIndex, setActiveMemoryIndex] = useState(0);
   const [selectedMemory, setSelectedMemory] = useState<MemoryPhoto | null>(null);
@@ -103,6 +111,7 @@ export default function DashboardScreen() {
   const [isUploadingMemories, setIsUploadingMemories] = useState(false);
   const [memoryStatus, setMemoryStatus] = useState('');
   const [subscriptionPasses, setSubscriptionPasses] = useState<SubscriptionPass[]>([]);
+  const [promotionNotifications, setPromotionNotifications] = useState<GuestPromotionNotification[]>([]);
 
   const loadSubscriptionPasses = useCallback(async () => {
     if (!session?.user.id) { setSubscriptionPasses([]); return; }
@@ -111,6 +120,20 @@ export default function DashboardScreen() {
       .eq('member_id', session.user.id)
       .eq('status', 'active').gt('credit_hours_remaining', 0).gt('expires_at', new Date().toISOString());
     setSubscriptionPasses((data ?? []).map((pass) => ({ ...pass, properties: Array.isArray(pass.properties) ? pass.properties[0] ?? null : pass.properties })) as SubscriptionPass[]);
+  }, [session?.user.id]);
+
+  const loadPromotionNotifications = useCallback(async () => {
+    if (!session?.user.id) {
+      setPromotionNotifications([]);
+      return;
+    }
+
+    const { data } = await supabase
+      .from('local_promotions')
+      .select('id, property_id, message, properties(name)')
+      .eq('status', 'active')
+      .order('created_at', { ascending: false });
+    setPromotionNotifications((data ?? []) as GuestPromotionNotification[]);
   }, [session?.user.id]);
 
   const loadUnreadMessages = useCallback(async () => {
@@ -182,6 +205,20 @@ export default function DashboardScreen() {
     }
   }, [session?.user.id]);
 
+  const loadIdentityVerificationStatus = useCallback(async () => {
+    if (!session?.user.id) {
+      setIsIdentityVerified(false);
+      return;
+    }
+
+    const { data } = await supabase
+      .from('identity_verifications')
+      .select('status')
+      .eq('user_id', session.user.id)
+      .maybeSingle();
+    setIsIdentityVerified(data?.status === 'verified');
+  }, [session?.user.id]);
+
   useEffect(() => {
     void loadMemories();
   }, [loadMemories]);
@@ -234,25 +271,31 @@ export default function DashboardScreen() {
 
   useEffect(() => {
     void loadUnreadMessages();
+    void loadIdentityVerificationStatus();
     void loadUnreadHostFeedback();
     void loadPendingSiteReviews();
     void loadSubscriptionPasses();
+    void loadPromotionNotifications();
     const refreshInterval = setInterval(
       () => {
         void loadUnreadMessages();
+        void loadIdentityVerificationStatus();
         void loadUnreadHostFeedback();
         void loadPendingSiteReviews();
         void loadSubscriptionPasses();
+        void loadPromotionNotifications();
       },
       15_000
     );
     return () => clearInterval(refreshInterval);
-  }, [loadPendingSiteReviews, loadSubscriptionPasses, loadUnreadHostFeedback, loadUnreadMessages]);
+  }, [loadIdentityVerificationStatus, loadPendingSiteReviews, loadPromotionNotifications, loadSubscriptionPasses, loadUnreadHostFeedback, loadUnreadMessages]);
 
   useFocusEffect(useCallback(() => {
     void loadPendingSiteReviews();
+    void loadIdentityVerificationStatus();
     void loadSubscriptionPasses();
-  }, [loadPendingSiteReviews, loadSubscriptionPasses]));
+    void loadPromotionNotifications();
+  }, [loadIdentityVerificationStatus, loadPendingSiteReviews, loadPromotionNotifications, loadSubscriptionPasses]));
 
   const handleNavigation = (route: string) => {
     router.push(route as never);
@@ -373,6 +416,47 @@ export default function DashboardScreen() {
             <Text style={styles.featureLink}>Search properties →</Text>
           </View>
         </Pressable>
+
+        {isIdentityVerificationEnabled ? (
+          <Pressable
+            accessibilityLabel="Optional ID verification"
+            accessibilityRole="button"
+            onPress={() => handleNavigation('/identity-verification')}
+            style={({ pressed }) => [styles.identityVerificationCard, pressed && styles.cardPressed]}
+          >
+            <View style={styles.identityVerificationCopy}>
+              <Text style={styles.identityVerificationEyebrow}>OPTIONAL TRUST & SAFETY</Text>
+              <Text style={styles.identityVerificationTitle}>{isIdentityVerified ? 'Identity verified' : 'Verify your identity'}</Text>
+              <Text style={styles.identityVerificationText}>{isIdentityVerified ? 'Your optional identity verification is complete.' : 'Add a private verification status to your ROVAH account. It is never required to book.'}</Text>
+            </View>
+            <Text style={styles.identityVerificationArrow}>›</Text>
+          </Pressable>
+        ) : null}
+
+        {promotionNotifications.map((promotion) => {
+          const property = Array.isArray(promotion.properties) ? promotion.properties[0] : promotion.properties;
+          return (
+            <Pressable
+              accessibilityHint="Opens this promoted private space"
+              accessibilityLabel={`View nearby private space ${property?.name ?? ''}`}
+              accessibilityRole="button"
+              key={promotion.id}
+              onPress={() => {
+                void supabase.rpc('record_local_promotion_engagement', {
+                  p_promotion_id: promotion.id,
+                  p_action: 'opened',
+                });
+                handleNavigation(`/property/${promotion.property_id}`);
+              }}
+              style={({ pressed }) => [styles.promotionNotificationCard, pressed && styles.cardPressed]}
+            >
+              <Text style={styles.promotionNotificationEyebrow}>NEW NEARBY PRIVATE SPACE</Text>
+              <Text style={styles.promotionNotificationTitle}>{property?.name ?? 'A ROVAH private space'}</Text>
+              <Text numberOfLines={3} style={styles.promotionNotificationMessage}>{promotion.message}</Text>
+              <Text style={styles.promotionNotificationLink}>View property →</Text>
+            </Pressable>
+          );
+        })}
 
         {subscriptionPasses.map((pass) => (
           <Pressable key={pass.id} accessibilityRole="button" onPress={() => handleNavigation(`/property/${pass.property_id}`)} style={styles.subscriptionCard}>
@@ -699,7 +783,18 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginTop: 8,
   },
- 
+  promotionNotificationCard: { backgroundColor: '#EDF1E5', borderColor: '#8DA078', borderRadius: 18, borderWidth: 1, marginBottom: 12, padding: 16, ...shadows.card },
+  promotionNotificationEyebrow: { color: colors.brown, fontSize: 11, fontWeight: '900', letterSpacing: 1.1 },
+  promotionNotificationTitle: { color: colors.forest, fontSize: 19, fontWeight: '900', marginTop: 5 },
+  promotionNotificationMessage: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 7 },
+  promotionNotificationLink: { color: colors.brown, fontSize: 14, fontWeight: '900', marginTop: 10 },
+  identityVerificationCard: { alignItems: 'center', backgroundColor: colors.lightGreen, borderColor: '#CBD1BD', borderRadius: 18, borderWidth: 1, flexDirection: 'row', marginBottom: 12, padding: 17, ...shadows.card },
+  identityVerificationCopy: { flex: 1, paddingRight: 12 },
+  identityVerificationEyebrow: { color: colors.brown, fontSize: 10, fontWeight: '900', letterSpacing: 1.05 },
+  identityVerificationTitle: { color: colors.forest, fontSize: 18, fontWeight: '900', marginTop: 5 },
+  identityVerificationText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 5 },
+  identityVerificationArrow: { color: colors.brown, fontSize: 30, fontWeight: '600' },
+
   sectionTitle: {
     color: colors.forest,
     fontSize: 21,

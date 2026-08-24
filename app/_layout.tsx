@@ -1,4 +1,5 @@
 import { Stack, usePathname } from 'expo-router';
+import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import '../global.css';
@@ -7,6 +8,7 @@ import { colors } from '../constants/theme';
 import { SideBackNavigation } from '../components/side-back-navigation';
 import { AppErrorBoundary, ClientErrorMonitor } from '../components/client-error-monitor';
 import { AuthProvider, useAuth } from '../services/auth-context';
+import { recordAnonymousSiteVisit } from '../lib/site-visit-tracking';
  
 function RootNavigator() {
   const { isLoading } = useAuth();
@@ -44,6 +46,10 @@ function RootNavigator() {
 }
  
 export default function RootLayout() {
+  useEffect(() => {
+    void recordAnonymousSiteVisit();
+  }, []);
+
   return (
     <AppErrorBoundary>
       <View style={styles.appShell}>
