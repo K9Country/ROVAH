@@ -1,10 +1,12 @@
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
+import Head from 'expo-router/head';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '../constants/theme';
+import { supabase } from '../lib/supabase';
 import { useAuth } from '../services/auth-context';
 
 type BenefitInfo = {
@@ -15,14 +17,33 @@ type BenefitInfo = {
   sections?: { title: string; items: string[] }[];
 };
 
+type DiscoveryData = {
+  memberCount: number;
+  newMembersLast30Days: number;
+  cities: { city: string; state: string }[];
+  reviewSummary: { count: number; averageRating: number };
+  reviews: { rating: number; text: string }[];
+  properties: {
+    id: string;
+    name: string;
+    city: string;
+    state: string;
+    description: string | null;
+    isFullyFenced: boolean;
+    imageUrl: string | null;
+    reviewCount: number;
+    averageRating: number | null;
+  }[];
+};
+
 const benefits: BenefitInfo[] = [
   {
     key: 'private-spaces',
     title: 'Private Spaces',
     subtitle: 'Find It. Book It. Unleash.',
     paragraphs: [
-      'ROVAH connects dog owners with privately owned spaces where dogs can safely run, explore, sniff, train, and play without the stress of crowded public parks. Find your place to Unleash.',
-      'Whether you are looking for a large fenced yard, open acreage, wooded trails, or a quiet place for training, every property offers a unique experience.',
+      'ROVAH connects dog owners with private dog parks, fenced dog runs, and other secure off-leash spaces where dogs can safely run, explore, sniff, train, and play without the stress of crowded public parks. Find your place to Unleash.',
+      'Whether you are looking for a large fenced dog park, private dog run, open acreage, wooded trails, or a quiet place for training, every property offers a unique experience.',
       'Every listing includes photos, property details, amenities, availability, pricing, and host information so you know exactly what to expect before you arrive.',
       'ROVAH makes finding safe outdoor space simple—giving dogs the freedom they deserve while giving owners peace of mind.',
     ],
@@ -75,6 +96,8 @@ const benefits: BenefitInfo[] = [
 export default function ChoosePathScreen() {
   const { isHost, isLoading, isMember, session } = useAuth();
   const [selectedBenefit, setSelectedBenefit] = useState<BenefitInfo | null>(null);
+  const [discovery, setDiscovery] = useState<DiscoveryData | null>(null);
+  const [selectedDiscoverySite, setSelectedDiscoverySite] = useState<DiscoveryData['properties'][number] | null>(null);
   useEffect(() => {
     if (isLoading || !session) return;
     if (isHost) {
@@ -83,6 +106,19 @@ export default function ChoosePathScreen() {
     }
     if (isMember) router.replace('/dashboard' as never);
   }, [isHost, isLoading, isMember, session]);
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    const loadDiscovery = async () => {
+      const { data, error } = await supabase.functions.invoke<DiscoveryData>('get-public-discovery');
+      if (!isCurrent || error || !data) return;
+      setDiscovery(data);
+    };
+
+    void loadDiscovery();
+    return () => { isCurrent = false; };
+  }, []);
 
   const openMemberPath = () => {
     if (isLoading) return;
@@ -105,7 +141,16 @@ export default function ChoosePathScreen() {
   ];
 
   return (
-    <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.safeArea}>
+    <>
+      <Head>
+        <title>Private Fenced Dog Parks & Dog Runs in Northville, MI | ROVAH</title>
+        <meta name="description" content="Reserve a private fenced dog park, secure dog run, or off-leash dog play space in Northville, Michigan. Explore ROVAH locations and guest reviews." />
+        <link rel="canonical" href="https://rovah.dog/choose-path" />
+        <meta property="og:title" content="Private Fenced Dog Parks & Dog Runs in Northville, MI | ROVAH" />
+        <meta property="og:description" content="Explore private fenced dog parks, secure dog runs, and off-leash play spaces where you and your dog can Unleash." />
+        <meta property="og:url" content="https://rovah.dog/choose-path" />
+      </Head>
+      <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.safeArea}>
       <Stack.Screen options={{ headerShown: false }} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.artworkContainer}>
@@ -133,6 +178,84 @@ export default function ChoosePathScreen() {
           />
 
           <View pointerEvents="none" style={styles.artworkFadeBlend} />
+        </View>
+
+        <View pointerEvents="none" style={styles.discoveryTransition} />
+
+        <View style={styles.discoverySection}>
+          <Text style={styles.discoveryEyebrow}>DISCOVER ROVAH</Text>
+          <Text style={styles.discoveryTitle}>Private places. Real guest experiences.</Text>
+          <Text style={styles.discoveryIntro}>
+            Explore the spaces and feedback that are helping dogs Unleash more freedom.
+          </Text>
+
+          {discovery ? <>
+            <View style={styles.discoveryStats}>
+              <View style={styles.discoveryStat}>
+                <Text style={styles.discoveryStatValue}>{discovery.memberCount}</Text>
+                <Text style={styles.discoveryStatLabel}>ROVAH MEMBERS</Text>
+                <Text style={styles.discoveryGrowthText}>{discovery.newMembersLast30Days} new in the past 30 days</Text>
+              </View>
+              <View style={styles.discoveryStatDivider} />
+              <View style={styles.discoveryStat}>
+                <Text style={styles.discoveryStatValue}>★ {discovery.reviewSummary.averageRating.toFixed(1)}</Text>
+              </View>
+            </View>
+
+            {discovery.cities.length ? <View style={styles.cityCard}>
+              <Text style={styles.cityLabel}>ACTIVE MEMBERS FROM</Text>
+              <Text style={styles.cityText}>{discovery.cities.map((city) => city.city).join(' • ')}</Text>
+            </View> : null}
+
+            {discovery.reviews.length ? <>
+              <Text style={styles.discoverySectionLabel}>WHAT GUESTS ARE SAYING</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.reviewRow}>
+                {discovery.reviews.map((review, index) => <View key={`${review.text}-${index}`} style={styles.reviewCard}>
+                  <Text style={styles.reviewRating}>★ {review.rating.toFixed(1)}</Text>
+                  <Text numberOfLines={5} style={styles.reviewText}>“{review.text}”</Text>
+                </View>)}
+              </ScrollView>
+            </> : null}
+
+            {discovery.properties.length ? <>
+              <Text style={styles.discoverySectionLabel}>CURRENT ROVAH SPACES</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.siteRow}>
+                {discovery.properties.map((property) => <Pressable
+                  accessibilityHint="Opens this site’s public details and full photo"
+                  accessibilityLabel={`View ${property.name}`}
+                  accessibilityRole="button"
+                  key={property.id}
+                  onPress={() => setSelectedDiscoverySite(property)}
+                  style={({ pressed }) => [styles.siteCard, pressed && styles.siteCardPressed]}
+                >
+                  {property.imageUrl ? <Image contentFit="cover" source={{ uri: property.imageUrl }} style={styles.siteImage} /> : <View style={styles.siteImageFallback}><Text style={styles.siteImageFallbackText}>ROVAH</Text></View>}
+                  <View style={styles.siteCopy}>
+                    <Text numberOfLines={1} style={styles.siteName}>{property.name}</Text>
+                    <Text numberOfLines={1} style={styles.siteLocation}>{property.city}, {property.state}</Text>
+                    <View style={styles.siteHighlights}>
+                      {property.isFullyFenced ? <Text style={styles.sitePill}>Fully fenced</Text> : <Text style={styles.sitePill}>Private space</Text>}
+                      {property.averageRating !== null ? <Text style={styles.siteRating}>★ {property.averageRating.toFixed(1)} ({property.reviewCount})</Text> : null}
+                    </View>
+                  </View>
+                </Pressable>)}
+              </ScrollView>
+            </> : null}
+          </> : <View style={styles.discoveryLoading}><ActivityIndicator color={colors.forest} /><Text style={styles.discoveryLoadingText}>Loading current ROVAH activity…</Text></View>}
+
+          <View style={styles.growthCard}>
+            <Text style={styles.growthEyebrow}>EXPANDING THE ROVAH MAP</Text>
+            <Text style={styles.growthTitle}>More private spaces are coming.</Text>
+            <Text style={styles.growthText}>We’re mapping new communities and connecting with qualified hosts.</Text>
+          </View>
+
+          <Pressable
+            accessibilityLabel="Join ROVAH Free as a dog owner"
+            accessibilityRole="button"
+            onPress={() => router.push('/sign-up?intent=guest' as never)}
+            style={({ pressed }) => [styles.joinButton, pressed && styles.buttonPressed]}
+          >
+            <Text style={styles.joinButtonText}>Join ROVAH Free</Text>
+          </Pressable>
         </View>
 
         <View style={styles.benefitsSection}>
@@ -199,7 +322,33 @@ export default function ChoosePathScreen() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setSelectedDiscoverySite(null)}
+        transparent
+        visible={Boolean(selectedDiscoverySite)}
+      >
+        <View style={styles.siteModalBackdrop}>
+          <View style={styles.siteModalCard}>
+            <Pressable accessibilityLabel="Close site details" accessibilityRole="button" onPress={() => setSelectedDiscoverySite(null)} style={styles.siteModalClose}>
+              <Text style={styles.siteModalCloseText}>×</Text>
+            </Pressable>
+            {selectedDiscoverySite?.imageUrl ? <Image contentFit="contain" source={{ uri: selectedDiscoverySite.imageUrl }} style={styles.siteModalImage} /> : <View style={styles.siteModalImageFallback}><Text style={styles.siteModalImageFallbackText}>ROVAH</Text></View>}
+            {selectedDiscoverySite ? <View style={styles.siteModalCopy}>
+              <Text style={styles.siteModalName}>{selectedDiscoverySite.name}</Text>
+              <Text style={styles.siteModalLocation}>{selectedDiscoverySite.city}, {selectedDiscoverySite.state}</Text>
+              <Text style={styles.siteModalDescription}>{selectedDiscoverySite.description || 'A private ROVAH space for dogs to run, play, and explore.'}</Text>
+              <View style={styles.siteModalHighlights}>
+                <Text style={styles.siteModalPill}>{selectedDiscoverySite.isFullyFenced ? 'Fully fenced' : 'Private space'}</Text>
+                {selectedDiscoverySite.averageRating !== null ? <Text style={styles.siteModalRating}>★ {selectedDiscoverySite.averageRating.toFixed(1)} ({selectedDiscoverySite.reviewCount} reviews)</Text> : null}
+              </View>
+            </View> : null}
+          </View>
+        </View>
+      </Modal>
+      </SafeAreaView>
+    </>
   );
 }
 
@@ -265,6 +414,45 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 0,
   },
+  discoveryTransition: { backgroundColor: colors.forest, height: 8, marginTop: 20, width: '100%' },
+  discoverySection: { backgroundColor: colors.cream, paddingBottom: 28, paddingHorizontal: 20, paddingTop: 23 },
+  discoveryEyebrow: { color: colors.brown, fontSize: 12, fontWeight: '900', letterSpacing: 1.4, textAlign: 'center' },
+  discoveryTitle: { color: colors.forest, fontSize: 28, fontWeight: '900', lineHeight: 34, marginTop: 7, textAlign: 'center' },
+  discoveryIntro: { color: colors.muted, fontSize: 15, lineHeight: 22, marginTop: 9, textAlign: 'center' },
+  discoveryStats: { alignItems: 'stretch', backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 18, borderWidth: 1, flexDirection: 'row', marginTop: 21, paddingVertical: 16 },
+  discoveryStat: { alignItems: 'center', flex: 1, justifyContent: 'center', paddingHorizontal: 8 },
+  discoveryStatValue: { color: colors.forest, fontSize: 22, fontWeight: '900' },
+  discoveryStatLabel: { color: colors.muted, fontSize: 11, fontWeight: '800', lineHeight: 16, marginTop: 3, textAlign: 'center' },
+  discoveryGrowthText: { color: colors.brown, fontSize: 10, fontWeight: '900', lineHeight: 15, marginTop: 4, textAlign: 'center', textTransform: 'uppercase' },
+  discoveryStatDivider: { backgroundColor: colors.border, width: 1 },
+  cityCard: { backgroundColor: colors.lightGreen, borderColor: '#CBD1BD', borderRadius: 16, borderWidth: 1, marginTop: 12, padding: 14 },
+  cityLabel: { color: colors.brown, fontSize: 10, fontWeight: '900', letterSpacing: 1.1 },
+  cityText: { color: colors.forest, fontSize: 14, fontWeight: '800', lineHeight: 21, marginTop: 5 },
+  discoverySectionLabel: { color: colors.forest, fontSize: 13, fontWeight: '900', letterSpacing: 1, marginTop: 25 },
+  reviewRow: { gap: 12, paddingRight: 20, paddingTop: 10 },
+  reviewCard: { backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 16, borderWidth: 1, minHeight: 154, padding: 15, width: 250 },
+  reviewRating: { color: colors.brown, fontSize: 15, fontWeight: '900' },
+  reviewText: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 8 },
+  siteRow: { gap: 12, paddingRight: 20, paddingTop: 10 },
+  siteCard: { backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 16, borderWidth: 1, overflow: 'hidden', width: 224 },
+  siteCardPressed: { opacity: 0.82, transform: [{ scale: 0.98 }] },
+  siteImage: { height: 124, width: '100%' },
+  siteImageFallback: { alignItems: 'center', backgroundColor: colors.lightGreen, height: 124, justifyContent: 'center', width: '100%' },
+  siteImageFallbackText: { color: colors.forest, fontSize: 19, fontWeight: '900', letterSpacing: 1.3 },
+  siteCopy: { padding: 13 },
+  siteName: { color: colors.forest, fontSize: 16, fontWeight: '900' },
+  siteLocation: { color: colors.muted, fontSize: 13, marginTop: 3 },
+  siteHighlights: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  sitePill: { backgroundColor: colors.lightGreen, borderRadius: 999, color: colors.olive, fontSize: 11, fontWeight: '900', overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 5 },
+  siteRating: { color: colors.brown, fontSize: 12, fontWeight: '900' },
+  discoveryLoading: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 16, borderWidth: 1, marginTop: 20, minHeight: 82, justifyContent: 'center', padding: 14 },
+  discoveryLoadingText: { color: colors.muted, fontSize: 13, marginTop: 8 },
+  growthCard: { backgroundColor: colors.forest, borderColor: colors.gold, borderRadius: 18, borderWidth: 2, marginTop: 24, padding: 19 },
+  growthEyebrow: { color: colors.gold, fontSize: 10, fontWeight: '900', letterSpacing: 1.25 },
+  growthTitle: { color: colors.warmWhite, fontSize: 22, fontWeight: '900', lineHeight: 27, marginTop: 5 },
+  growthText: { color: '#EAE7D8', fontSize: 14, lineHeight: 21, marginTop: 6 },
+  joinButton: { alignItems: 'center', backgroundColor: colors.forest, borderRadius: 14, justifyContent: 'center', marginTop: 16, minHeight: 55 },
+  joinButtonText: { color: colors.warmWhite, fontSize: 17, fontWeight: '900' },
   buttonPressed: {
     opacity: 0.62,
   },
@@ -285,4 +473,18 @@ const styles = StyleSheet.create({
   benefitModalBulletText: { color: colors.muted, flex: 1, fontSize: 14, lineHeight: 21 },
   benefitModalDone: { alignItems: 'center', backgroundColor: colors.forest, borderRadius: 14, justifyContent: 'center', marginTop: 5, minHeight: 50 },
   benefitModalDoneText: { color: colors.warmWhite, fontSize: 16, fontWeight: '900' },
+  siteModalBackdrop: { alignItems: 'center', backgroundColor: 'rgba(18, 34, 23, 0.76)', flex: 1, justifyContent: 'center', padding: 18 },
+  siteModalCard: { backgroundColor: colors.warmWhite, borderColor: colors.border, borderRadius: 24, borderWidth: 1, maxWidth: 520, overflow: 'hidden', width: '100%' },
+  siteModalClose: { alignItems: 'center', backgroundColor: colors.warmWhite, borderColor: colors.forest, borderRadius: 18, borderWidth: 1, height: 36, justifyContent: 'center', position: 'absolute', right: 14, top: 14, width: 36, zIndex: 1 },
+  siteModalCloseText: { color: colors.forest, fontSize: 27, fontWeight: '400', lineHeight: 30 },
+  siteModalImage: { backgroundColor: colors.lightGreen, height: 260, width: '100%' },
+  siteModalImageFallback: { alignItems: 'center', backgroundColor: colors.lightGreen, height: 260, justifyContent: 'center', width: '100%' },
+  siteModalImageFallbackText: { color: colors.forest, fontSize: 28, fontWeight: '900', letterSpacing: 1.5 },
+  siteModalCopy: { padding: 20 },
+  siteModalName: { color: colors.forest, fontSize: 23, fontWeight: '900', lineHeight: 29 },
+  siteModalLocation: { color: colors.brown, fontSize: 14, fontWeight: '800', marginTop: 4 },
+  siteModalDescription: { color: colors.muted, fontSize: 14, lineHeight: 21, marginTop: 13 },
+  siteModalHighlights: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16 },
+  siteModalPill: { backgroundColor: colors.lightGreen, borderRadius: 999, color: colors.olive, fontSize: 12, fontWeight: '900', overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 7 },
+  siteModalRating: { color: colors.brown, fontSize: 13, fontWeight: '900' },
 });

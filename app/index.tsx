@@ -7,6 +7,7 @@ import {
     ScrollView,
     StyleSheet,
     Text,
+    Platform,
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,6 +19,7 @@ import { useAuth } from '../services/auth-context';
 
 export default function WelcomeScreen() {
   const { isHost, isLoading, isMember, session } = useAuth();
+  const isStaticWebRender = Platform.OS === 'web' && typeof window === 'undefined';
 
   useEffect(() => {
     // A fresh OAuth session can exist briefly before the callback has created
@@ -59,7 +61,7 @@ export default function WelcomeScreen() {
     return <Redirect href="/choose-path" />;
   }
 
-  if (isLoading || session) {
+  if ((isLoading || session) && !isStaticWebRender) {
     return null;
   }
 

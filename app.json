@@ -31,6 +31,7 @@
     },
     "web": {
       "output": "static",
+      "description": "Find and reserve private, fenced spaces where dogs can run, play, and Unleash in Northville, Michigan.",
       "favicon": "./assets/images/favicon.png",
       "name": "ROVAH — Private Dog Spaces",
       "shortName": "ROVAH",

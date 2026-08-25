@@ -11,7 +11,7 @@ const resourceCategories = [
   { title: 'Dog Trainers', slug: 'dog-trainers', description: 'Training support for everyday skills and behavior.' },
   { title: 'Dog Groomers', slug: 'dog-groomers', description: 'Grooming, bathing, and care to keep dogs feeling their best.' },
   { title: 'Boarding & Daycare', slug: 'boarding-daycare', description: 'Reliable care when your dog needs a place to stay or play.' },
-  { title: 'K9 Products', slug: 'k9-products', description: 'Dog essentials, treats, gear, and helpful must-haves.' },
+  { title: 'Everything Dog Products', slug: 'k9-products', description: 'Dog essentials, treats, gear, and helpful must-haves.' },
 ];
 
 export default function EverythingDogsScreen() {
@@ -50,7 +50,7 @@ export default function EverythingDogsScreen() {
                   ) : category.title === 'Dog Trainers' ? (
                     <Image accessibilityLabel="Dog Trainers" contentFit="contain" source={require('../../assets/images/k9-training-icon.png')} style={styles.trainingImage} />
                   ) : (
-                    <Image accessibilityLabel="K9 Products" contentFit="contain" source={require('../../assets/images/k9-products-icon.png')} style={styles.k9ProductsImage} />
+                    <Image accessibilityLabel="Everything Dog Products" contentFit="contain" source={require('../../assets/images/k9-products-icon.png')} style={styles.k9ProductsImage} />
                   )}
                   <View style={styles.categoryCopy}>
                     <Text style={styles.categoryTitle}>{category.title}</Text>
