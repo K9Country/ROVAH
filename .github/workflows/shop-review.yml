@@ -6,10 +6,35 @@ on:
       - 'commerce/storefront/**'
       - 'commerce/tests/**'
       - 'commerce/hosting/**'
+      - 'commerce/supabase/**'
+      - '.github/workflows/shop-review.yml'
+  pull_request:
+    branches: [feature/rovah-commerce]
+    paths:
+      - 'commerce/**'
       - '.github/workflows/shop-review.yml'
 permissions:
   contents: read
 jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            commerce/supabase
+            commerce/tests
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Check migrations, access rules and the catalog function in a local database
+        working-directory: commerce/tests
+        run: |
+          npm install --prefix . --no-save --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.16
+          node backend.mjs
+
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -53,7 +78,7 @@ jobs:
 
   expo-preview:
     name: ROVAH Commerce preview only
-    needs: browser
+    needs: [backend, browser]
     # Run only for explicitly requested previews of this branch, never on ordinary pushes.
     if: github.repository == 'K9Country/ROVAH' && github.ref == 'refs/heads/feature/rovah-commerce' && startsWith(github.event.head_commit.message, '[shop-preview]')
     runs-on: ubuntu-latest

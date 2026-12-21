@@ -16,7 +16,7 @@ const errors = [];
 const observe = page => page.on('pageerror', e => errors.push(e.message));
 const sample = (name,department_slug='toys-enrichment') => ({name,manufacturer:'Test brand',department_slug});
 try {
-  for (const width of [390,1440]) {
+  await Promise.all([390,1440].map(async width => {
     const page = await browser.newPage({viewport:{width,height:900}});
     observe(page);
     page.setDefaultTimeout(6000);
@@ -45,11 +45,16 @@ try {
       await next.click();
       await page.waitForFunction(()=>document.querySelector('.home-shelf').scrollLeft>0);
     }
+    await page.locator('.home-card',{has:page.locator('strong',{hasText:/^Harnesses$/})}).click();
+    await page.waitForFunction(()=>document.querySelector('#type')?.selectedOptions[0]?.text==='Harnesses');
+    assert.ok(page.url().endsWith('#category/3/2'));
     for (let i=0;i<11;i++) {
       await page.goto(origin+'/#category/'+i);
       await page.waitForFunction(i=>document.title.endsWith(' | ROVAH') && document.title.startsWith(document.querySelectorAll('#filters button')[i].dataset.cat),i);
       await page.getByText('Products are under review.',{exact:false}).waitFor();
       assert.equal(await page.locator('#liveGrid article').count(),0);
+      assert.equal(await page.locator('#reviewResources').isVisible(),false);
+      assert.equal(await page.locator('#department select:disabled').count(),0);
       await noOverflow();
       await page.locator('.subnav button').first().click();
       assert.equal(await page.locator('#deptGrid article').count(),1);
@@ -57,17 +62,18 @@ try {
       assert.ok(await page.locator('#deptGrid article').count()>1);
     }
     await page.locator('[data-save]').first().click();
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.save),'0','Saving lost keyboard focus');
     await page.goto(origin+'/#category/0');
     await page.waitForFunction(()=>document.title.startsWith('Food'));
     await page.locator('#savedButton').click();
-    await page.locator('[data-jump]').click();
+    await page.locator('#shoppingPanel a').click();
     await page.waitForFunction(()=>document.title.startsWith('Health &') && document.querySelector('#type').value==='0');
     await page.locator('a[href="#privacy"]').click();
     await page.waitForFunction(()=>Math.abs(document.querySelector('#privacy').getBoundingClientRect().top)<innerHeight);
     assert.ok(await page.locator('#cart button[disabled]').isDisabled());
     console.log(width,'11 routes, empty states, type filters, saved jump, privacy, cart passed');
     await page.close();
-  }
+  }));
   const page=await browser.newPage();
   observe(page);
   let attempt=0;
@@ -108,6 +114,36 @@ try {
   assert.equal(await page.locator('#liveGrid details p').textContent(),'<b>Plain text</b>');
   assert.equal(await page.locator('#liveGrid img,#liveGrid b,#liveGrid a,#liveGrid button:enabled').count(),0);
   console.log('Shop search, guide and approved item jumps, price, plain text details and inactive referral checks passed');
+  const partner=await browser.newPage();
+  observe(partner);
+  let links=true;
+  const deal=(name,manufacturer,price_cents,destination_url,channel='affiliate')=>({...sample(name),manufacturer,price_cents,destination_url,channel});
+  await partner.route(endpoint,route=>route.fulfill({json:{checkout_enabled:false,affiliate_links_enabled:links,products:[
+    deal('Rope','Brand B',2000,'https://partner.example/rope'),
+    deal('Ball','Brand A',500,'javascript:alert(1)'),
+    deal('Kong','Brand A',null,'https://user:pass@partner.example/'),
+    deal('Tug','Brand A',900,'https://supplier.example/',  'dropship')]}}));
+  await partner.goto(origin+'/#category/2');
+  await partner.getByText('4 approved products').waitFor();
+  const buy=partner.locator('#liveGrid a');
+  assert.equal(await buy.count(),1,'Only a safe affiliate URL may become a link');
+  assert.equal(await buy.getAttribute('href'),'https://partner.example/rope');
+  assert.equal(await buy.getAttribute('rel'),'sponsored noopener');
+  assert.match(await buy.locator('xpath=ancestor::article').textContent(),/may earn a commission/);
+  const names=()=>partner.locator('#liveGrid h3').allTextContents();
+  await partner.selectOption('#sort','low');
+  assert.deepEqual(await names(),['Ball','Tug','Rope','Kong']);
+  await partner.selectOption('#sort','high');
+  assert.deepEqual(await names(),['Rope','Tug','Ball','Kong']);
+  await partner.selectOption('#brand','Brand B');
+  assert.deepEqual(await names(),['Rope']);
+  await partner.locator('#resetFilters').click();
+  assert.equal((await names()).length,4);
+  links=false;
+  await partner.reload();
+  await partner.getByText('4 approved products').waitFor();
+  assert.equal(await partner.locator('#liveGrid a').count(),0,'Links must stay off without the server flag');
+  console.log('Partner links, disclosure, unsafe URLs, brand filter and price sort passed');
   assert.deepEqual(errors,[]);
   console.log('Error recovery, malformed data, department isolation, search, sorting, disabled purchases passed');
   try {

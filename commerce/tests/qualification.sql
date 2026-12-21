@@ -33,6 +33,18 @@ begin
     update public.product_reviews set recall_checked_at=now()-interval '8 days' where product_id=item;
     if exists(select from public.qualified_offers where id=offer) then raise exception 'Stale review passed'; end if;
     update public.product_reviews set recall_checked_at=now() where product_id=item;
+    update public.product_reviews set reviewer='  ' where product_id=item;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Blank product reviewer passed'; end if;
+    update public.product_reviews set reviewer='test',reviewed_at=now()+interval '1 day' where product_id=item;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Future review passed'; end if;
+    update public.product_reviews set reviewed_at=now() where product_id=item;
+    update public.partnerships set approved_at=now()+interval '1 day' where id=partner;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Future approval passed'; end if;
+    update public.partnerships set approved_at=now() where id=partner;
+    update public.evidence set verified_at=now()+interval '1 day' where product_id=item and kind='origin';
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Future evidence passed'; end if;
+    update public.evidence set verified_at=now() where product_id=item;
+    if not exists(select from public.qualified_offers where id=offer) then raise exception 'Restored affiliate failed'; end if;
     update public.partnerships set status='suspended' where id=partner;
     if exists(select from public.qualified_offers where id=offer) then raise exception 'Suspended partner passed'; end if;
     update public.partnerships set status='approved',channel='dropship' where id=partner;
@@ -67,4 +79,4 @@ begin
   end;
   if exists(select from public.manufacturers where id=maker) then raise exception 'Fixture survived'; end if;
 end $test$;
-select '18 assertions passed' as gate_test, count(*) as live_count from public.qualified_offers;
+select 'All assertions passed' as gate_test, count(*) as live_count from public.qualified_offers;
