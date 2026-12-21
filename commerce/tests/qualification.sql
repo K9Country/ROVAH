@@ -1,0 +1,47 @@
+-- Run in the dedicated shop project. The inner transaction always rolls back.
+do $test$
+declare
+  maker uuid := gen_random_uuid();
+  item uuid := gen_random_uuid();
+  partner uuid := gen_random_uuid();
+  offer uuid := gen_random_uuid();
+begin
+  if current_database() is null or to_regclass('public.qualified_offers') is null then
+    raise exception 'Missing shop view';
+  end if;
+  begin
+    insert into public.manufacturers(id,name) values(maker,'QA '||maker);
+    insert into public.products(id,manufacturer_id,department_slug,sku,name)
+      values(item,maker,'toys-enrichment','TEST-ONLY','Test only');
+    insert into public.partnerships(id,manufacturer_id,channel,status,approved_at)
+      values(partner,maker,'affiliate','approved',now());
+    insert into public.offers(id,product_id,partnership_id,destination_url,image_url,publication_requested)
+      values(offer,item,partner,'https://example.invalid/product','https://example.invalid/image',true);
+    insert into public.product_reviews(product_id,origin_verified,domestic_fulfillment_verified,
+        quality_verified,safety_verified,image_rights_verified,recall_checked_at,recall_clear,reviewed_at,reviewer)
+      values(item,true,true,true,true,true,now(),true,now(),'test');
+    insert into public.evidence(product_id,kind,source_url,verified_at)
+      select item,k,'https://example.invalid/evidence',now() from unnest(array['origin','fulfillment','quality','safety','image_rights']) k;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Incomplete evidence passed'; end if;
+    insert into public.evidence(product_id,kind,source_url,verified_at) values(item,'recall','https://example.invalid/recall',now());
+    if not exists(select from public.qualified_offers where id=offer) then raise exception 'Complete affiliate failed'; end if;
+    update public.product_reviews set recall_checked_at=now()-interval '8 days' where product_id=item;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Stale review passed'; end if;
+    update public.product_reviews set recall_checked_at=now() where product_id=item;
+    update public.partnerships set status='suspended' where id=partner;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Suspended partner passed'; end if;
+    update public.partnerships set status='approved',channel='dropship' where id=partner;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Unpriced dropship passed'; end if;
+    update public.offers set price_cents=100 where id=offer;
+    if not exists(select from public.qualified_offers where id=offer) then raise exception 'Complete dropship failed'; end if;
+    update public.offers set publication_requested=false where id=offer;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Hidden offer passed'; end if;
+    update public.offers set publication_requested=true where id=offer;
+    insert into public.recalls(product_id,source_url,active) values(item,'https://example.invalid/recall',true);
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Active recall passed'; end if;
+    raise exception using errcode='Z9001', message='Rollback test records';
+  exception when sqlstate 'Z9001' then null;
+  end;
+  if exists(select from public.manufacturers where id=maker) then raise exception 'Fixture survived'; end if;
+end $test$;
+select '8 assertions passed' as gate_test, count(*) as live_count from public.qualified_offers;

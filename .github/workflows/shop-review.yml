@@ -1,0 +1,26 @@
+name: Shop browser checks
+on:
+  push:
+    branches: [feature/rovah-commerce]
+    paths:
+      - 'commerce/storefront/**'
+      - 'commerce/tests/**'
+      - '.github/workflows/shop-review.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            commerce/storefront
+            commerce/tests
+      - name: Check review storefront in Chrome
+        working-directory: commerce/tests
+        run: |
+          npm install --prefix . --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          node shop.mjs

@@ -1,0 +1,100 @@
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { lookup } from 'node:dns/promises';
+const html = await readFile(new URL('../storefront/index.html', import.meta.url));
+const endpoint = 'https://xdlhhqinkirmvhgmxeku.supabase.co/functions/v1/storefront-catalog';
+const server = createServer((req,res) => {
+  if (req.url !== '/') return res.writeHead(404).end();
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html);
+});
+await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+const origin = 'http://127.0.0.1:' + server.address().port;
+const browser = await chromium.launch({channel:'chrome'});
+const errors = [];
+const observe = page => page.on('pageerror', e => errors.push(e.message));
+const sample = (name,department_slug='toys-enrichment') => ({name,manufacturer:'Test brand',department_slug});
+try {
+  for (const width of [390,1440]) {
+    const page = await browser.newPage({viewport:{width,height:900}});
+    observe(page);
+    page.setDefaultTimeout(6000);
+    await page.route(endpoint,route=>route.fulfill({json:{products:[],checkout_enabled:false}}));
+    await page.goto(origin);
+    assert.equal(await page.locator('#filters button').count(),11);
+    assert.equal(await page.locator('.home-shelf').count(),3);
+    const noOverflow = async () => assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow at '+width+' '+page.url());
+    await noOverflow();
+    const next = page.locator('#homeShelves .rovah-arrow.next').first();
+    if (await next.isEnabled()) {
+      await next.click();
+      await page.waitForFunction(()=>document.querySelector('.home-shelf').scrollLeft>0);
+    }
+    for (let i=0;i<11;i++) {
+      await page.goto(origin+'/#category/'+i);
+      await page.waitForFunction(i=>document.title.endsWith(' | ROVAH') && document.title.startsWith(document.querySelectorAll('#filters button')[i].dataset.cat),i);
+      await page.getByText('Products are under review.',{exact:false}).waitFor();
+      assert.equal(await page.locator('#liveGrid article').count(),0);
+      await noOverflow();
+      await page.locator('.subnav button').first().click();
+      assert.equal(await page.locator('#deptGrid article').count(),1);
+      await page.locator('#resetFilters').click();
+      assert.ok(await page.locator('#deptGrid article').count()>1);
+    }
+    await page.locator('[data-save]').first().click();
+    await page.goto(origin+'/#category/0');
+    await page.waitForFunction(()=>document.title.startsWith('Food'));
+    await page.locator('#savedButton').click();
+    await page.locator('[data-jump]').click();
+    await page.waitForFunction(()=>document.title.startsWith('Health &') && document.querySelector('#type').value==='0');
+    await page.locator('a[href="#privacy"]').click();
+    await page.waitForFunction(()=>Math.abs(document.querySelector('#privacy').getBoundingClientRect().top)<innerHeight);
+    assert.ok(await page.locator('#cart button[disabled]').isDisabled());
+    console.log(width,'11 routes, empty states, type filters, saved jump, privacy, cart passed');
+    await page.close();
+  }
+  const page=await browser.newPage();
+  observe(page);
+  let attempt=0;
+  await page.route(endpoint,route=>{
+    attempt++;
+    if(attempt===1) return route.fulfill({status:503,json:{error:'offline'}});
+    if(attempt===2) return route.fulfill({json:{products:[null],checkout_enabled:false}});
+    return route.fulfill({json:{products:[sample('Zebra'),sample('Alpha'),sample('Other','beds-comfort')],checkout_enabled:false}});
+  });
+  await page.goto(origin+'/#category/2');
+  for(let i=0;i<2;i++) await page.getByRole('button',{name:'Try again'}).click();
+  await page.getByText('2 approved products').waitFor();
+  await page.selectOption('#sort','az');
+  assert.deepEqual(await page.locator('#liveGrid h3').allTextContents(),['Alpha','Zebra']);
+  await page.selectOption('#sort','za');
+  assert.deepEqual(await page.locator('#liveGrid h3').allTextContents(),['Zebra','Alpha']);
+  await page.fill('#globalQuery','alpha');
+  await page.press('#globalQuery','Enter');
+  await page.getByText('1 approved product').waitFor();
+  assert.equal(await page.locator('#liveGrid button:enabled').count(),0);
+  assert.deepEqual(errors,[]);
+  console.log('Error recovery, malformed data, department isolation, search, sorting, disabled purchases passed');
+  try {
+    await lookup('shop.rovah.dog');
+    const r=await fetch('https://shop.rovah.dog/',{method:'HEAD',redirect:'manual',signal:AbortSignal.timeout(8000)});
+    console.log('Shop HTTPS status',r.status);
+  } catch (e) { console.log('Shop hostname check:',e.cause?.code??e.code??e.message); }
+  const live=await browser.newPage();
+  observe(live);
+  const response=live.waitForResponse(endpoint,{timeout:18000});
+  await live.goto(origin+'/#category/0');
+  const res=await response;
+  assert.equal(res.status(),200);
+  const json=await res.json();
+  assert.equal(json.checkout_enabled,false);
+  assert.ok(Array.isArray(json.products));
+  await live.waitForFunction(()=>/approved product|under review/.test(document.querySelector('#liveStatus').textContent));
+  assert.equal(await live.locator('#liveGrid article').count(),json.products.filter(p=>p.department_slug==='food-nutrition').length);
+  assert.deepEqual(errors,[]);
+  console.log('Live HTTP',res.status(),'browser CORS passed. Offers:',json.products.length,'Checkout:',json.checkout_enabled);
+} finally {
+  await browser.close();
+  server.close();
+}
