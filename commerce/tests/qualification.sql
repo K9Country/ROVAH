@@ -38,6 +38,24 @@ begin
     update public.partnerships set status='approved',channel='dropship' where id=partner;
     if exists(select from public.qualified_offers where id=offer) then raise exception 'Unpriced dropship passed'; end if;
     update public.offers set price_cents=100 where id=offer;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Missing terms passed'; end if;
+    update public.partnerships set fulfillment_reviewer='test',fulfillment_reviewed_at=now(),
+      fulfillment_terms_ref='fixture',supplier_handles_returns=true,no_inventory_commitment=true where id=partner;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Non-blind shipping passed'; end if;
+    update public.partnerships set blind_shipping_verified=true,supplier_handles_returns=false where id=partner;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Owner-managed returns passed'; end if;
+    update public.partnerships set supplier_handles_returns=true,no_inventory_commitment=false where id=partner;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Stock commitment passed'; end if;
+    update public.partnerships set no_inventory_commitment=true,fulfillment_terms_ref='  ' where id=partner;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Blank contract reference passed'; end if;
+    update public.partnerships set fulfillment_terms_ref='fixture',fulfillment_reviewed_at=now()+interval '1 day' where id=partner;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Future terms passed'; end if;
+    update public.partnerships set fulfillment_reviewed_at=now(),fulfillment_reviewer=' ' where id=partner;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Missing reviewer passed'; end if;
+    update public.partnerships set fulfillment_reviewer='test',approved_at=now() where id=partner;
+    update public.offers set price_cents=0 where id=offer;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Zero-priced dropship passed'; end if;
+    update public.offers set price_cents=100 where id=offer;
     if not exists(select from public.qualified_offers where id=offer) then raise exception 'Complete dropship failed'; end if;
     update public.offers set publication_requested=false where id=offer;
     if exists(select from public.qualified_offers where id=offer) then raise exception 'Hidden offer passed'; end if;
@@ -49,4 +67,4 @@ begin
   end;
   if exists(select from public.manufacturers where id=maker) then raise exception 'Fixture survived'; end if;
 end $test$;
-select '10 assertions passed' as gate_test, count(*) as live_count from public.qualified_offers;
+select '18 assertions passed' as gate_test, count(*) as live_count from public.qualified_offers;

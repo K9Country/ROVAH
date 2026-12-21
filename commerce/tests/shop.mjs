@@ -75,10 +75,19 @@ try {
     attempt++;
     if(attempt===1) return route.fulfill({status:503,json:{error:'offline'}});
     if(attempt===2) return route.fulfill({json:{products:[null],checkout_enabled:false}});
+    // Never render a feed that enables checkout, even if the product looks valid.
+    if(attempt===3) return route.fulfill({json:{products:[sample('Unexpected')],checkout_enabled:true}});
+    if(attempt===4) return route.fulfill({json:{products:[sample('Missing flag')]}});
     return route.fulfill({json:{products:[sample('Zebra'),{...sample('Alpha'),price_cents:1234,description:'<b>Plain text</b>',image_url:'http://invalid.example/image',channel:'affiliate'},sample('Other','beds-comfort')],checkout_enabled:false}});
   });
   await page.goto(origin+'/#category/2');
-  for(let i=0;i<2;i++) await page.getByRole('button',{name:'Try again'}).click();
+  for(let i=0;i<4;i++) {
+    const retry=page.getByRole('button',{name:'Try again'});
+    await retry.waitFor();
+    assert.equal(await page.locator('#liveGrid article').count(),0);
+    await retry.click();
+  }
+  console.log('Rejected errors, malformed products and true or missing checkout flags');
   await page.getByText('2 approved products').waitFor();
   await page.selectOption('#sort','az');
   assert.deepEqual(await page.locator('#liveGrid h3').allTextContents(),['Alpha','Zebra']);
