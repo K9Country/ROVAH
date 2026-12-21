@@ -2,7 +2,7 @@ import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { lookup } from 'node:dns/promises';
+import { lookup, resolveCname, resolveNs } from 'node:dns/promises';
 const html = await readFile(new URL('../storefront/index.html', import.meta.url));
 const endpoint = 'https://xdlhhqinkirmvhgmxeku.supabase.co/functions/v1/storefront-catalog';
 const server = createServer((req,res) => {
@@ -77,10 +77,17 @@ try {
   assert.deepEqual(errors,[]);
   console.log('Error recovery, malformed data, department isolation, search, sorting, disabled purchases passed');
   try {
+    console.log('DNS nameservers',await resolveNs('rovah.dog').catch(e=>e.code));
+    console.log('Shop CNAME',await resolveCname('shop.rovah.dog').catch(e=>e.code));
     await lookup('shop.rovah.dog');
     const r=await fetch('https://shop.rovah.dog/',{method:'HEAD',redirect:'manual',signal:AbortSignal.timeout(8000)});
     console.log('Shop HTTPS status',r.status);
   } catch (e) { console.log('Shop hostname check:',e.cause?.code??e.code??e.message); }
+  const preflight=await fetch(endpoint,{method:'OPTIONS',headers:{Origin:'https://shop.rovah.dog','Access-Control-Request-Method':'GET'}});
+  assert.ok(preflight.ok);
+  assert.ok(['*','https://shop.rovah.dog'].includes(preflight.headers.get('access-control-allow-origin')));
+  assert.match(preflight.headers.get('access-control-allow-methods'),/GET/);
+  console.log('GET preflight passed for the proposed shop origin');
   const live=await browser.newPage();
   observe(live);
   const response=live.waitForResponse(endpoint,{timeout:18000});
@@ -92,7 +99,15 @@ try {
   assert.ok(Array.isArray(json.products));
   await live.waitForFunction(()=>/approved product|under review/.test(document.querySelector('#liveStatus').textContent));
   assert.equal(await live.locator('#liveGrid article').count(),json.products.filter(p=>p.department_slug==='food-nutrition').length);
+  const slugs=['food-nutrition','healthy-treats-chews','toys-enrichment','collars-harnesses','flea-tick','beds-comfort','crates-kennels','vitamins-supplements','travel-safety','outdoor-adventure','health-wellness'];
+  for (const [i,slug] of slugs.entries()) {
+    await live.goto(origin+'/#category/'+i);
+    await live.waitForFunction(i=>document.title.startsWith(document.querySelectorAll('#filters button')[i].dataset.cat),i);
+    assert.equal(await live.locator('#liveGrid article').count(),json.products.filter(p=>p.department_slug===slug).length);
+    assert.equal(await live.locator('#liveGrid button:enabled').count(),0);
+  }
   assert.deepEqual(errors,[]);
+  console.log('All 11 departments checked against the live response');
   console.log('Live HTTP',res.status(),'browser CORS passed. Offers:',json.products.length,'Checkout:',json.checkout_enabled);
 } finally {
   await browser.close();
