@@ -26,6 +26,20 @@ try {
     assert.equal(await page.locator('.home-shelf').count(),3);
     const noOverflow = async () => assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow at '+width+' '+page.url());
     await noOverflow();
+    const search = page.locator('#shopQuery');
+    await search.fill('puzzle toys');
+    await page.locator('#matchList a').filter({hasText:'Puzzle Toys'}).click();
+    await page.waitForFunction(()=>document.querySelector('#type')?.selectedOptions[0]?.text==='Puzzle Toys');
+    assert.equal(await page.locator('#deptGrid article').count(),1);
+    await page.locator('.crumb a').click();
+    await search.waitFor();
+    await search.fill('no_such_product_9862');
+    await page.getByText('No matches.',{exact:false}).waitFor();
+    await page.locator('#clearShop').click();
+    assert.equal(await page.locator('#shopMatches').isVisible(),false);
+    await search.fill('Travel');
+    await noOverflow();
+    await search.press('Escape');
     const next = page.locator('#homeShelves .rovah-arrow.next').first();
     if (await next.isEnabled()) {
       await next.click();
@@ -61,7 +75,7 @@ try {
     attempt++;
     if(attempt===1) return route.fulfill({status:503,json:{error:'offline'}});
     if(attempt===2) return route.fulfill({json:{products:[null],checkout_enabled:false}});
-    return route.fulfill({json:{products:[sample('Zebra'),sample('Alpha'),sample('Other','beds-comfort')],checkout_enabled:false}});
+    return route.fulfill({json:{products:[sample('Zebra'),{...sample('Alpha'),price_cents:1234,description:'<b>Plain text</b>',image_url:'http://invalid.example/image',channel:'affiliate'},sample('Other','beds-comfort')],checkout_enabled:false}});
   });
   await page.goto(origin+'/#category/2');
   for(let i=0;i<2;i++) await page.getByRole('button',{name:'Try again'}).click();
@@ -74,6 +88,17 @@ try {
   await page.press('#globalQuery','Enter');
   await page.getByText('1 approved product').waitFor();
   assert.equal(await page.locator('#liveGrid button:enabled').count(),0);
+  await page.locator('.crumb a').click();
+  await page.fill('#shopQuery','test brand alpha');
+  await page.press('#shopQuery','Enter');
+  await page.keyboard.press('Enter');
+  await page.getByText('1 approved product').waitFor();
+  assert.equal(await page.locator('#globalQuery').inputValue(),'Alpha');
+  assert.equal(await page.locator('#liveGrid strong').textContent(),'$12.34');
+  await page.locator('#liveGrid summary').click();
+  assert.equal(await page.locator('#liveGrid details p').textContent(),'<b>Plain text</b>');
+  assert.equal(await page.locator('#liveGrid img,#liveGrid b,#liveGrid a,#liveGrid button:enabled').count(),0);
+  console.log('Shop search, guide and approved item jumps, price, plain text details and inactive referral checks passed');
   assert.deepEqual(errors,[]);
   console.log('Error recovery, malformed data, department isolation, search, sorting, disabled purchases passed');
   try {
