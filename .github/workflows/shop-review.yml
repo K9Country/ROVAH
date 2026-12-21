@@ -31,3 +31,31 @@ jobs:
           path: commerce/storefront/index.html
           if-no-files-found: error
           retention-days: 14
+      - name: Check the Expo project for the initial shop link (read only)
+        if: github.repository == 'K9Country/ROVAH' && github.ref == 'refs/heads/feature/rovah-commerce'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          const fullName = '@k9country/rovah-commerce';
+          const headers = { 'Content-Type': 'application/json' };
+          if (process.env.EXPO_TOKEN) headers.Authorization = 'Bearer ' + process.env.EXPO_TOKEN;
+          console.log('Expo project lookup using ' + (process.env.EXPO_TOKEN ? 'CI authentication' : 'public access'));
+          const res = await fetch('https://api.expo.dev/graphql', {
+            method: 'POST', headers, redirect: 'error', signal: AbortSignal.timeout(15000),
+            body: JSON.stringify({
+              query: 'query ShopProject($fullName: String!) { app { byFullName(fullName: $fullName) { id fullName slug } } }',
+              variables: { fullName }
+            })
+          });
+          const result = await res.json().catch(() => null);
+          const project = result?.data?.app?.byFullName;
+          if (!project || result.errors?.length) {
+            console.log('::warning::Expo project details unavailable. HTTP ' + res.status + '. Sign in with EAS to verify before deployment.');
+          } else {
+            if (project.fullName !== fullName || project.slug !== 'rovah-commerce' ||
+              !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(project.id) ||
+              project.id === '3838e3ff-be64-471d-8aab-158c8b679321') throw new Error('Wrong Expo project');
+            console.log('Verified Expo project: ' + project.fullName + '  ' + project.id);
+          }
+          NODE
