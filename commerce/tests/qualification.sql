@@ -6,7 +6,7 @@ declare
   partner uuid := gen_random_uuid();
   offer uuid := gen_random_uuid();
 begin
-  if current_database() is null or to_regclass('public.qualified_offers') is null then
+  if to_regclass('public.qualified_offers') is null then
     raise exception 'Missing shop view';
   end if;
   begin
@@ -25,6 +25,11 @@ begin
     if exists(select from public.qualified_offers where id=offer) then raise exception 'Incomplete evidence passed'; end if;
     insert into public.evidence(product_id,kind,source_url,verified_at) values(item,'recall','https://example.invalid/recall',now());
     if not exists(select from public.qualified_offers where id=offer) then raise exception 'Complete affiliate failed'; end if;
+    update public.products set sku='  Candidate:testing' where id=item;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Temporary SKU passed'; end if;
+    update public.products set sku='   ' where id=item;
+    if exists(select from public.qualified_offers where id=offer) then raise exception 'Blank SKU passed'; end if;
+    update public.products set sku='TEST-ONLY' where id=item;
     update public.product_reviews set recall_checked_at=now()-interval '8 days' where product_id=item;
     if exists(select from public.qualified_offers where id=offer) then raise exception 'Stale review passed'; end if;
     update public.product_reviews set recall_checked_at=now() where product_id=item;
@@ -44,4 +49,4 @@ begin
   end;
   if exists(select from public.manufacturers where id=maker) then raise exception 'Fixture survived'; end if;
 end $test$;
-select '8 assertions passed' as gate_test, count(*) as live_count from public.qualified_offers;
+select '10 assertions passed' as gate_test, count(*) as live_count from public.qualified_offers;
