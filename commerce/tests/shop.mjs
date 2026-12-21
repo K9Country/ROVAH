@@ -133,6 +133,17 @@ try {
   }
   assert.deepEqual(errors,[]);
   console.log('All 11 departments checked against the live response');
+  const review=await browser.newPage({viewport:{width:390,height:844}});
+  observe(review);
+  const fromDisk=review.waitForResponse(endpoint,{timeout:18000});
+  await review.goto(new URL('../storefront/index.html',import.meta.url).href);
+  assert.equal((await fromDisk).status(),200);
+  await review.fill('#shopQuery','Travel Bowls');
+  await review.locator('#matchList a').filter({hasText:'Travel Bowls'}).first().click();
+  await review.waitForFunction(()=>document.querySelector('#type')?.selectedOptions[0]?.text==='Travel Bowls');
+  await review.waitForFunction(()=>/approved product|under review/.test(document.querySelector('#liveStatus').textContent));
+  assert.deepEqual(errors,[]);
+  console.log('Local HTML review, live catalog and Travel Bowls navigation passed');
   console.log('Live HTTP',res.status(),'browser CORS passed. Offers:',json.products.length,'Checkout:',json.checkout_enabled);
 } finally {
   await browser.close();
