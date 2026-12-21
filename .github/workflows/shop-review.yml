@@ -50,3 +50,48 @@ jobs:
           path: shop-bundle/
           if-no-files-found: error
           retention-days: 14
+
+  expo-preview:
+    name: ROVAH Commerce preview only
+    needs: browser
+    # Run only for explicitly requested previews of this branch, never on ordinary pushes.
+    if: github.repository == 'K9Country/ROVAH' && github.ref == 'refs/heads/feature/rovah-commerce' && startsWith(github.event.head_commit.message, '[shop-preview]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    concurrency: rovah-commerce-preview
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            commerce/storefront
+            commerce/hosting
+      - name: Prepare a clean staging folder and check EAS before authentication
+        run: |
+          mkdir "$RUNNER_TEMP/commerce"
+          cp commerce/storefront/index.html commerce/hosting/preview.mjs "$RUNNER_TEMP/commerce/"
+          cd "$RUNNER_TEMP/commerce"
+          sha256sum index.html | cut -d' ' -f1 > index.sha256
+          node preview.mjs --self-test
+          npm install --prefix "$RUNNER_TEMP/cli" --no-save --ignore-scripts --no-audit --no-fund eas-cli@28.5.0
+          echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/cli/node_modules/.bin/eas" --version
+          "$RUNNER_TEMP/cli/node_modules/.bin/eas" deploy --help | grep -F -- '--export-dir'
+      - name: Verify Expo access and upload the tested storefront as a preview
+        env:
+          EXPO_TOKEN: ${{ secrets.ROVAH_SHOP_EXPO_TOKEN }}
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          cd "$RUNNER_TEMP/commerce"
+          if [ -z "$EXPO_TOKEN" ]; then
+            unset EXPO_TOKEN
+            status=$(eas whoami --json --non-interactive || true)
+            printf '%s' "$status" | node -e "if (JSON.parse(require('fs').readFileSync(0,'utf8')).status !== 'signed-out') process.exit(1)"
+            echo "::notice::Expo signed out. No preview uploaded. ROVAH_SHOP_EXPO_TOKEN is required."
+            echo '### Preview waiting for Expo authorization' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Add ROVAH_SHOP_EXPO_TOKEN in GitHub Actions secrets and re-run this job. No production or DNS changes.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node preview.mjs
+          echo 'ROVAH Commerce preview verified. See the preview URL in the job log.' >> "$GITHUB_STEP_SUMMARY"
