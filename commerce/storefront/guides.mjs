@@ -12,7 +12,7 @@ export const makers = [
     gap:'Where the foam and cover fabric come from.', url:'https://bigbarker.com/pages/frequently-asked-questions'},
   {name:'Coastal Pet', makes:'Collars, leashes and harnesses', guides:['collars-harnesses'], type:'Some products only',
     says:'Many of its items are made in America, including Circle T leather and Lazer Brite reflective gear. It makes collars, leashes and harnesses in Alliance, Ohio.',
-    gap:'Which other items are imported, and where materials come from. The article is from 2021, so check the exact item.', url:'https://www.coastalpet.com/blog/made-in-america/'},
+    gap:'Which exact items are made here today, since the article is from 2021, and where the materials come from.', url:'https://www.coastalpet.com/blog/made-in-america/'},
   {name:'Fromm', makes:'Dry, wet and frozen food, treats', guides:['food-nutrition','healthy-treats-chews'], type:'Made here, ingredients not stated',
     says:'All of its dog and cat food comes from its own Wisconsin plants in Mequon, Columbus and Eden.',
     gap:'Where the ingredients come from.', url:'https://frommfamily.com/faq/where-is-fromm-made'},
@@ -284,13 +284,13 @@ export const guides = [
  sources:[poison,poison2,['California Department of Food and Agriculture: Pet first aid kit (PDF)','https://www.cdfa.ca.gov/AHFSS/Animal_Health/eprs/docs/cares_pet_first-aid_kit_checklist.pdf'],avmaAid,vohc,['FDA: Xylitol is dangerous for dogs','https://www.fda.gov/consumers/consumer-updates/paws-xylitol-its-dangerous-dogs']]},
 ];
 
-export const usa = {slug:'made-in-usa', name:'Made in USA', title:'Made in USA dog products: what brands say and what they leave out',
- desc:'What “Made in USA” legally means, how to spot a weak claim, and ten dog brands compared side by side.',
+export const usa = {slug:'made-in-usa', name:'Made in USA', title:'Made in USA dog products: what brands say and what to ask',
+ desc:'What “Made in USA” legally means, how to check a claim, and ten dog brands compared side by side.',
  quick:['A plain “Made in USA” claim should mean all or virtually all of it is from here.','“Designed in” or “ships from” the USA says nothing about where it is made.','Ask two questions: where is it made, and where do the parts come from?'],
  body:`<h2>Ten dog brands, in their own words</h2>
-<p>We read each brand’s own page on December 21, 2026. The last column is what most lists leave out: the part the brand’s page did not answer.</p>
+<p>We read each brand’s own page on December 21, 2026. The last column is what we would still ask, because we did not find it on the page we read.</p>
 <!--makers-->
-<p>We have not visited these factories or checked their records. This is what the brands say, not proof that it is true. A brand being here does not mean we recommend it. No brand paid to be listed, and we have no paid links today. If you make one of these products and something is wrong, <a href="/#contact">tell us</a> and we will fix it.</p>
+<p>We have not visited these factories or checked their records. This is what the brands say, not proof that it is true. A brand being here does not mean we recommend it. No brand paid to be listed, and this page has no paid links. If you make one of these products and something is wrong, <a href="/#contact">tell us</a> and we will fix it.</p>
 <h2>What the words mean</h2>
 <div class="scroll"><table><thead><tr><th>On the package</th><th>What it should mean</th></tr></thead><tbody>
 <tr><td>Made in USA</td><td>All or virtually all of it. Final assembly, all major processing and nearly all parts are from the US.[1]</td></tr>

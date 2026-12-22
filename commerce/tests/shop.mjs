@@ -177,7 +177,27 @@ try {
   assert.equal(await buy.count(),1,'Only a safe affiliate URL may become a link');
   assert.equal(await buy.getAttribute('href'),'https://partner.example/rope');
   assert.equal(await buy.getAttribute('rel'),'sponsored noopener');
-  assert.match(await buy.locator('xpath=ancestor::article').textContent(),/may earn a commission/);
+  // Rakuten's rule for paid links: starts with "Disclosure:", colored, not lighter or smaller than the main text, no scrolling needed.
+  const luminance=c=>c.match(/\d+/g).slice(0,3).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+  const notice=partner.locator('#paidNotice');
+  for(const viewport of [{width:390,height:664},{width:1440,height:900}]) {
+    await partner.setViewportSize(viewport);
+    await partner.evaluate(()=>scrollTo(0,0));
+    const box=await notice.boundingBox();
+    assert.ok(box.y>=0 && box.y+box.height<=viewport.height,'Disclosure needs scrolling at '+viewport.width);
+    for(const node of [notice,buy.locator('xpath=ancestor::article').locator('.disclosure')]) {
+      assert.match(await node.textContent(),/^Disclosure:.*may earn a commission/);
+      const [style,main]=await node.evaluate(n=>[n,document.body].map(e=>({color:getComputedStyle(e).color,size:parseFloat(getComputedStyle(e).fontSize)})));
+      const rgb=style.color.match(/\d+/g).map(Number);
+      assert.ok(Math.max(...rgb)-Math.min(...rgb)>60,'Disclosure must be colored');
+      assert.ok(style.size>=main.size && luminance(style.color)<=luminance(main.color),'Disclosure is smaller or lighter than the main text');
+    }
+  }
+  await partner.goto(origin+'/#category/5');
+  await partner.getByText('Products are under review.',{exact:false}).waitFor();
+  assert.equal(await notice.isVisible(),false,'No paid links here, so no notice');
+  await partner.goto(origin+'/#category/2');
+  await partner.getByText('4 approved products').waitFor();
   const names=()=>partner.locator('#liveGrid h3').allTextContents();
   await partner.selectOption('#sort','low');
   assert.deepEqual(await names(),['Ball','Tug','Rope','Kong']);
@@ -191,6 +211,7 @@ try {
   await partner.reload();
   await partner.getByText('4 approved products').waitFor();
   assert.equal(await partner.locator('#liveGrid a').count(),0,'Links must stay off without the server flag');
+  assert.equal(await notice.isVisible(),false);
   console.log('Partner links, disclosure, unsafe URLs, brand filter and price sort passed');
   assert.deepEqual(errors,[]);
   console.log('Error recovery, malformed data, department isolation, search, sorting, disabled purchases passed');

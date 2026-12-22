@@ -46,8 +46,8 @@ const cite = g => g.body.replace(/\[(\d+)\]/g, (_, n) => {
   assert.ok(g.sources[n - 1], g.slug + ' cites missing source ' + n);
   return `<sup><a href="#source-${n}" aria-label="Source ${n}">[${n}]</a></sup>`;
 });
-const makerTable = rows => `<div class="scroll makers"><table class="stack"><thead><tr><th>Brand</th><th>What the brand says</th><th>What it does not say</th></tr></thead><tbody>${rows.map(m =>
-  `<tr><td><strong>${esc(m.name)}</strong><br>${esc(m.makes)}</td><td data-label="What the brand says">${esc(m.says)} <a href="${esc(m.url)}" rel="noopener" aria-label="Read the ${esc(m.name)} statement">Read it</a><br><small>${esc(m.type)}</small></td><td data-label="What it does not say">${esc(m.gap)}</td></tr>`).join('')}</tbody></table></div>`;
+const makerTable = rows => `<div class="scroll makers"><table class="stack"><thead><tr><th>Brand</th><th>What the brand says</th><th>What we would still ask</th></tr></thead><tbody>${rows.map(m =>
+  `<tr><td><strong>${esc(m.name)}</strong><br>${esc(m.makes)}</td><td data-label="What the brand says">${esc(m.says)} <a href="${esc(m.url)}" rel="noopener" aria-label="Read the ${esc(m.name)} statement">Read it</a><br><small>${esc(m.type)}</small></td><td data-label="What we would still ask">${esc(m.gap)}</td></tr>`).join('')}</tbody></table></div>`;
 const treatTable = `<div class="scroll"><table><thead><tr><th>Dog’s weight</th><th>Most treat calories a day</th></tr></thead><tbody>${[5,10,20,30,40,50,60,80,100].map(p =>
   `<tr><td>${p} lb</td><td>${treatLimit(p)}</td></tr>`).join('')}</tbody></table></div>`;
 
