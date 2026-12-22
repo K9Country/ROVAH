@@ -3,19 +3,67 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { lookup, resolveCname, resolveNs } from 'node:dns/promises';
-const html = await readFile(new URL('../storefront/index.html', import.meta.url));
+await import('../storefront/build.mjs');
+const {guides, treatLimit} = await import('../storefront/guides.mjs');
+const dist = new URL('../storefront/dist/', import.meta.url);
+const types = {html:'text/html; charset=utf-8',css:'text/css',webp:'image/webp',png:'image/png',xml:'application/xml',txt:'text/plain'};
 const endpoint = 'https://xdlhhqinkirmvhgmxeku.supabase.co/functions/v1/storefront-catalog';
-const server = createServer((req,res) => {
-  if (req.url !== '/') return res.writeHead(404).end();
-  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html);
+const server = createServer(async (req,res) => {
+  const file = req.url.replace(/[?#].*/,'').replace(/^\//,'').replace(/(^|\/)$/,'$1index.html');
+  try { res.writeHead(200,{'Content-Type':types[file.split('.').pop()] ?? 'application/octet-stream'}).end(await readFile(new URL(file,dist))); }
+  catch { res.writeHead(404).end(); }
 });
 await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
 const origin = 'http://127.0.0.1:' + server.address().port;
 const browser = await chromium.launch({channel:'chrome'});
 const errors = [];
-const observe = page => page.on('pageerror', e => errors.push(e.message));
+const observe = page => page.on('pageerror', e => errors.push(e.message)).on('console', m => { if (/Content Security Policy/.test(m.text())) errors.push(m.text()); });
 const sample = (name,department_slug='toys-enrichment') => ({name,manufacturer:'Test brand',department_slug});
 try {
+  // WSAVA's printed treat limits: 2, 4, 6 and 45 kg.
+  assert.deepEqual([2,4,6,45].map(kg => treatLimit(kg * 2.20462)),[14,24,32,146]);
+  const map = await (await fetch(origin+'/sitemap.xml')).text();
+  const urls = [...map.matchAll(/<loc>https:\/\/[^/]+([^<]*)<\/loc>/g)].map(m=>m[1]);
+  assert.equal(urls.length,guides.length+3);
+  const targets = new Map(), titles = new Set();
+  const linked = html => [...html.matchAll(/(?:href|src)="(\/[^"]*)"/g)].map(m=>m[1]);
+  for (const url of [...urls,'/+not-found.html']) {
+    const res = await fetch(origin+url);
+    assert.equal(res.status,200,url);
+    const html = await res.text();
+    linked(html).forEach(l=>targets.set(l,url));
+    if (url === '/' || url.startsWith('/+')) continue;
+    assert.ok(html.includes('rel="canonical" href="https://rovah-commerce.expo.app'+url+'"'),url);
+    JSON.parse(html.match(/ld\+json">(.*?)<\/script>/)[1]);
+    titles.add(html.match(/<title>(.*?)<\/title>/)[1]);
+  }
+  assert.equal(titles.size,urls.length-1,'Page titles must be unique');
+  const homeHtml = await (await fetch(origin+'/')).text();
+  for (const [link,from] of targets) {
+    const [path,hash] = link.split('#');
+    assert.equal((await fetch(origin+path)).status,200,'Broken link '+link+' on '+from);
+    if (hash && !hash.startsWith('category/')) assert.ok(homeHtml.includes('id="'+hash+'"'),'Missing section '+link);
+  }
+  assert.ok(homeHtml.length < 120_000,'The home page grew past 120 KB');
+  await Promise.all([390,1440].map(async width => {
+    const page = await browser.newPage({viewport:{width,height:900}});
+    observe(page);
+    for (const url of urls.slice(1)) {
+      await page.goto(origin+url);
+      assert.equal(await page.locator('h1').count(),1);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow at '+width+' '+url);
+      assert.ok(await page.evaluate(()=>getComputedStyle(document.querySelector('.hero')).backgroundColor==='rgb(38, 58, 36)' && document.querySelector('header img').naturalWidth>0),'Styles or images missing '+url);
+      for (const source of await page.locator('sup a').evaluateAll(a=>a.map(x=>x.hash))) assert.equal(await page.locator(source).count(),1);
+    }
+    await page.goto(origin+'/guides/collars-harnesses/');
+    await page.locator('a.cta').click();
+    await page.waitForFunction(()=>document.title.startsWith('Collars & Harnesses'));
+    await page.locator('#department a[href="/guides/collars-harnesses/"]').click();
+    await page.waitForURL(origin+'/guides/collars-harnesses/');
+    console.log(width,urls.length-1,'guide pages, sources and department links passed');
+    await page.close();
+  }));
+  console.log(targets.size,'internal links resolve. Home page',Math.round(homeHtml.length/1024),'KB');
   await Promise.all([390,1440].map(async width => {
     const page = await browser.newPage({viewport:{width,height:900}});
     observe(page);

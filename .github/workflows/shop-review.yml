@@ -61,14 +61,13 @@ jobs:
       - name: Verify the standalone commerce preview bundle without signing in
         run: |
           mkdir shop-bundle
-          cp commerce/storefront/index.html commerce/hosting/{preview.mjs,Preview-ROVAH.cmd} shop-bundle/
+          cp -r commerce/storefront/dist commerce/hosting/{preview.mjs,Preview-ROVAH.cmd} shop-bundle/
           cd shop-bundle
-          sha256sum index.html | cut -d' ' -f1 > index.sha256
+          find dist -type f -print0 | xargs -0 sha256sum > files.sha256
           node preview.mjs --self-test
-          cmp index.html ../commerce/storefront/index.html
           test "$(ls -A | wc -l)" -eq 4
           npm view eas-cli@28.5.0 version
-      - name: Package only the shop preview launcher and tested HTML
+      - name: Package only the shop preview launcher and tested pages
         uses: actions/upload-artifact@v7
         with:
           name: ROVAH-Commerce-Preview
@@ -95,9 +94,10 @@ jobs:
       - name: Prepare a clean staging folder and check EAS before authentication
         run: |
           mkdir "$RUNNER_TEMP/commerce"
-          cp commerce/storefront/index.html commerce/hosting/preview.mjs "$RUNNER_TEMP/commerce/"
+          node commerce/storefront/build.mjs
+          cp -r commerce/storefront/dist commerce/hosting/preview.mjs "$RUNNER_TEMP/commerce/"
           cd "$RUNNER_TEMP/commerce"
-          sha256sum index.html | cut -d' ' -f1 > index.sha256
+          find dist -type f -print0 | xargs -0 sha256sum > files.sha256
           node preview.mjs --self-test
           npm install --prefix "$RUNNER_TEMP/cli" --no-save --ignore-scripts --no-audit --no-fund eas-cli@28.5.0
           echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"

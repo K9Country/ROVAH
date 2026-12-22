@@ -1,6 +1,6 @@
 # Shop backend
 
-This directory belongs only to the dedicated ROVAH commerce project. Never link it to the recreation app database. `20261221233000_reject_blank_or_future_reviews.sql` and the current `storefront-catalog` source are tested locally but **not applied or deployed yet**. The earlier migrations are recorded as applied. The first file mirrors the initial schema and department seed while excluding confidential supplier and history rows. Keep private product data, applications and keys outside Git.
+This directory belongs only to the dedicated ROVAH commerce project. Never link it to the recreation app database. All migrations are applied. The current `storefront-catalog` source is tested locally but **not deployed yet**. The first file mirrors the initial schema and department seed while excluding confidential supplier and history rows. Keep private product data, applications and keys outside Git.
 
 The public function accepts GET and OPTIONS and exposes a limited projection of qualified offers. The database view checks publication intent, a non-placeholder SKU, partner approval, HTTPS destinations and images, a price for dropship items, review flags, six verified evidence types, and a current recall check. Human review must still confirm actual SKU identity, rights, origin, quality, safety, domestic shipping and written blind fulfillment terms for dropshipping.
 

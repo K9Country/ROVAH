@@ -1,6 +1,6 @@
 // ROVAH Commerce only. Run from the extracted preview bundle with Node 22+.
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
+import {cpSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -10,8 +10,10 @@ import assert from 'node:assert/strict';
 const owner = 'k9country', slug = 'rovah-commerce', fullName = '@' + owner + '/' + slug;
 const park = '3838e3ff-be64-471d-8aab-158c8b679321';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
-const source = readFileSync(new URL('./index.html', import.meta.url));
-const digest = readFileSync(new URL('./index.sha256', import.meta.url), 'utf8').trim();
+const dist = new URL('./dist/', import.meta.url);
+// One line per tested file: "<sha256>  dist/<path>"
+const hashes = new Map(readFileSync(new URL('./files.sha256', import.meta.url), 'utf8').trim().split(/\r?\n/).map(l => [l.slice(66).replace(/^\*/,''), l.slice(0,64)]));
+const digest = hashes.get('dist/index.html');
 const selfTest = process.argv[2] === '--self-test';
 const env = {...process.env, EAS_NO_VCS:'1', NO_COLOR:'1', EXPO_NO_TELEMETRY:'1'};
 delete env.FORCE_COLOR;
@@ -56,9 +58,10 @@ function prepare(id) {
 }
 async function run() {
   if (Number(process.versions.node.split('.')[0])<22) throw Error('Use Node.js 22 or newer.');
-  if (sha(source)!==digest) throw Error('The storefront differs from the tested file. Extract the ZIP again.');
-  mkdirSync(join(staging,'dist'));
-  writeFileSync(join(staging,'dist','index.html'),source);
+  const files = readdirSync(dist,{recursive:true,withFileTypes:true}).filter(f => f.isFile());
+  if (!digest || files.length!==hashes.size || [...hashes].some(([path,hash]) => sha(readFileSync(new URL('./'+path, import.meta.url)))!==hash))
+    throw Error('The storefront differs from the tested files. Extract the ZIP again.');
+  cpSync(dist,join(staging,'dist'),{recursive:true});
   prepare();
   if (selfTest) {
     const id = '11111111-1111-4111-a111-111111111111';
