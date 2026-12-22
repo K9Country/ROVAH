@@ -13,6 +13,8 @@ const out = (path, body) => {
   mkdirSync(new URL('./', file), {recursive:true});
   writeFileSync(file, body);
 };
+// Expo serves /x/ from x/index.html and /x from x.html, so write both. The canonical link names the slash form.
+const outPage = (url, body) => { out(url.slice(1) + 'index.html', body); out(url.slice(1,-1) + '.html', body); };
 const esc = t => t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const today = new Date(checked + 'T12:00:00Z').toLocaleDateString('en-US',{dateStyle:'long',timeZone:'UTC'});
 const path = g => g === usa ? '/made-in-usa/' : `/guides/${g.slug}/`;
@@ -85,9 +87,9 @@ const urls = ['/', '/guides/'];
 for (const g of [usa, ...guides]) {
   const url = path(g);
   urls.push(url);
-  out(url.slice(1) + 'index.html', page({url, title:g.title, desc:g.desc, photo:photoOf(g), crumbs:g === usa ? [] : [['Buying Guides','/guides/']], body:guideBody(g), article:true}));
+  outPage(url, page({url, title:g.title, desc:g.desc, photo:photoOf(g), crumbs:g === usa ? [] : [['Buying Guides','/guides/']], body:guideBody(g), article:true}));
 }
-out('guides/index.html', page({url:'/guides/', title:'Dog product buying guides', photo:photos[3],
+outPage('/guides/', page({url:'/guides/', title:'Dog product buying guides', photo:photos[3],
   desc:'Short, plain guides that help you measure, compare and choose. Every guide lists its sources, and none of them are paid for.',
   body:`<ul class="cards">${[usa, ...guides].map(g => `<li><a href="${path(g)}"><img src="${photoOf(g)}" alt="" width="76" height="76" loading="lazy"><span><strong>${esc(g.name)}</strong>${esc(g.desc)}</span></a></li>`).join('')}</ul>`}));
 out('+not-found.html', page({title:'We can’t find that page', photo:photos[2], desc:'It may have moved.',
